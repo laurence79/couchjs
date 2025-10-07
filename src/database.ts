@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { CouchDocument, CouchResponse, CouchBulkResponse, CouchViewResponse, CouchDatabaseInfo, QueryOptions, ChangeEvent, ChangesResponse, ChangesOptions, DesignDocument, ViewResponse, ViewOptions } from './types.js';
 import { ViewEngine } from './view-engine.js';
 import { ChangesFeed } from './changes-feed.js';
+import { ConflictResolver } from './conflict-resolver.js';
 
 export class InMemoryDatabase {
   private documents: Map<string, CouchDocument> = new Map();
@@ -9,6 +10,7 @@ export class InMemoryDatabase {
   private name: string;
   private viewEngine: ViewEngine = new ViewEngine();
   private changesFeed: ChangesFeed = new ChangesFeed();
+  private conflictResolver: ConflictResolver = new ConflictResolver();
 
   constructor(name: string) {
     this.name = name;
@@ -74,12 +76,26 @@ export class InMemoryDatabase {
     }
   }
 
-  getDocument(id: string): CouchDocument | null {
+  getDocument(id: string, includeConflicts: boolean = false): CouchDocument | null {
     const doc = this.documents.get(id);
     if (!doc || doc._deleted) {
       return null;
     }
-    return { ...doc };
+    
+    const result = { ...doc };
+    
+    // Include conflict revisions if requested
+    if (includeConflicts) {
+      const conflictRevs = this.conflictResolver.getConflictRevs(id);
+      if (conflictRevs.length > 0) {
+        result._conflicts = conflictRevs;
+      }
+    } else {
+      // Remove conflicts field if not requested
+      delete result._conflicts;
+    }
+    
+    return result;
   }
 
   updateDocument(id: string, doc: CouchDocument, rev?: string): CouchResponse {
@@ -95,6 +111,7 @@ export class InMemoryDatabase {
       }
 
       if (rev && existingDoc._rev !== rev) {
+        // Regular updates reject conflicts - no complex handling needed
         return {
           ok: false,
           error: 'conflict',
@@ -272,9 +289,15 @@ export class InMemoryDatabase {
     if (options.include_docs) {
       response.results = response.results.map(change => {
         if (!change.deleted && !change.doc) {
-          const doc = this.documents.get(change.id);
+          const doc = this.getDocument(change.id, options.conflicts);
           if (doc) {
             return { ...change, doc };
+          }
+        } else if (!change.deleted && change.doc && options.conflicts) {
+          // If doc is already included but we need conflicts, add them
+          const docWithConflicts = this.getDocument(change.id, true);
+          if (docWithConflicts && docWithConflicts._conflicts) {
+            return { ...change, doc: docWithConflicts };
           }
         }
         return change;
@@ -290,6 +313,7 @@ export class InMemoryDatabase {
     this.updateSeq = 0;
     this.viewEngine.clear();
     this.changesFeed.clear();
+    this.conflictResolver.clear();
   }
 
   getDocumentCount(): number {
@@ -378,11 +402,159 @@ export class InMemoryDatabase {
   }
 
   /**
+   * Get the conflict resolver
+   */
+  getConflictResolver(): ConflictResolver {
+    return this.conflictResolver;
+  }
+
+  /**
+   * Get a conflicting document by revision
+   */
+  getConflictingDoc(docId: string, rev: string): CouchDocument | null {
+    return this.conflictResolver.getConflictingDoc(docId, rev);
+  }
+
+  /**
+   * Get all conflicting documents for a document
+   */
+  getAllConflictingDocs(docId: string): CouchDocument[] {
+    return this.conflictResolver.getAllConflictingDocs(docId);
+  }
+
+  /**
+   * Replicate a document (handles conflicts like CouchDB replication)
+   * This method stores conflicting revisions instead of rejecting them
+   */
+  replicateDocument(doc: CouchDocument): CouchResponse {
+    try {
+      const id = doc._id!;
+      const rev = doc._rev!;
+      const existingDoc = this.documents.get(id);
+      
+      if (!existingDoc) {
+        // Document doesn't exist, create it
+        return this.createDocument(doc, id);
+      }
+      
+      if (existingDoc._rev === rev) {
+        // Same revision, no conflict
+        return {
+          ok: true,
+          id: existingDoc._id,
+          rev: existingDoc._rev
+        };
+      }
+      
+      // This is a conflict - store both revisions
+      const conflictingDoc: CouchDocument = {
+        ...doc,
+        _id: id,
+        _rev: rev
+      };
+      
+      // Record the conflict
+      this.conflictResolver.recordConflict(id, existingDoc._rev!, rev, conflictingDoc);
+      
+      // Determine the winning revision using CouchDB's algorithm
+      const winningRev = this.conflictResolver.determineWinningRevision(existingDoc._rev!, rev);
+      
+      if (winningRev === rev) {
+        // The new revision wins - update the document
+        const updatedDoc: CouchDocument = {
+          ...doc,
+          _id: id,
+          _rev: this.generateRev(),
+          _conflicts: this.conflictResolver.getConflictRevs(id)
+        };
+        
+        this.documents.set(id, updatedDoc);
+        this.updateSeq++;
+        
+        // Update view indexes
+        this.viewEngine.updateDocument(updatedDoc, this.updateSeq);
+        
+        // Record the change
+        this.changesFeed.recordChange(id, updatedDoc._rev!, false, updatedDoc, this.updateSeq);
+        
+        return {
+          ok: true,
+          id: updatedDoc._id,
+          rev: updatedDoc._rev
+        };
+      } else {
+        // The existing revision wins - just record the conflict
+        return {
+          ok: true,
+          id: existingDoc._id,
+          rev: existingDoc._rev
+        };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error: 'internal_server_error',
+        reason: 'Database error'
+      };
+    }
+  }
+
+  /**
+   * Resolve a conflict by choosing a winning revision
+   */
+  resolveConflict(docId: string, winningRev: string, resolvedDoc?: CouchDocument, deleted: boolean = false): CouchResponse {
+    try {
+      const resolution = this.conflictResolver.resolveConflict(docId, winningRev, resolvedDoc, deleted);
+      
+      if (deleted) {
+        // Delete the document
+        return this.deleteDocument(docId, winningRev);
+      } else if (resolvedDoc) {
+        // Update with resolved document - bypass normal conflict checking
+        const updatedDoc: CouchDocument = {
+          ...resolvedDoc,
+          _id: docId,
+          _rev: this.generateRev()
+        };
+        
+        this.documents.set(docId, updatedDoc);
+        this.updateSeq++;
+        
+        // Update view indexes
+        this.viewEngine.updateDocument(updatedDoc, this.updateSeq);
+        
+        // Record the change
+        this.changesFeed.recordChange(docId, updatedDoc._rev!, false, updatedDoc, this.updateSeq);
+        
+        return {
+          ok: true,
+          id: updatedDoc._id,
+          rev: updatedDoc._rev
+        };
+      } else {
+        // Just mark the conflict as resolved
+        return {
+          ok: true,
+          id: docId,
+          rev: winningRev
+        };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        error: 'not_found',
+        reason: 'Conflict not found'
+      };
+    }
+  }
+
+  /**
    * Dispose of all resources
    */
   dispose(): void {
     this.viewEngine.clear();
     this.changesFeed.dispose();
+    this.conflictResolver.dispose();
     this.documents.clear();
   }
 

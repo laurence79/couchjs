@@ -4,4 +4,5 @@ export { CouchDBClient } from './client.js';
 export { ViewEngine } from './view-engine.js';
 export { ViewIndex } from './view-index.js';
 export { ChangesFeed } from './changes-feed.js';
+export { ConflictResolver } from './conflict-resolver.js';
 export * from './types.js';

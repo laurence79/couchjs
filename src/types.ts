@@ -1,6 +1,8 @@
 export interface CouchDocument {
   _id?: string;
   _rev?: string;
+  _deleted?: boolean;
+  _conflicts?: string[];
   [key: string]: any;
 }
 
