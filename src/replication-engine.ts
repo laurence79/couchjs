@@ -49,7 +49,7 @@ export class ReplicationEngine {
   private taskCounter: number = 0;
   private getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null;
   private createDatabaseFn?: (host: string, port: number, database: string) => void;
-  private currentPort?: number;
+  private currentServerUuid?: string;
   private coordinator: ReplicationCoordinator = new ReplicationCoordinator();
 
   /**
@@ -146,11 +146,11 @@ export class ReplicationEngine {
   setDatabaseAccess(
     getDatabaseFn: (host: string, port: number, database: string) => InMemoryDatabase | null,
     createDatabaseFn: (host: string, port: number, database: string) => void,
-    currentPort?: number
+    currentServerUuid?: string
   ): void {
     this.getDatabaseFn = getDatabaseFn;
     this.createDatabaseFn = createDatabaseFn;
-    this.currentPort = currentPort;
+    this.currentServerUuid = currentServerUuid;
   }
 
   /**
@@ -175,8 +175,8 @@ export class ReplicationEngine {
       console.log(`Starting replication: ${task.source} -> ${task.target}`);
       
       // Create replication targets using the factory
-      const sourceTarget = ReplicationTargetFactory.create(task.source, this.getDatabaseFn, this.currentPort);
-      const targetTarget = ReplicationTargetFactory.create(task.target, this.getDatabaseFn, this.currentPort);
+      const sourceTarget = await ReplicationTargetFactory.create(task.source, this.getDatabaseFn, this.currentServerUuid);
+      const targetTarget = await ReplicationTargetFactory.create(task.target, this.getDatabaseFn, this.currentServerUuid);
 
       // Perform the actual replication using the coordinator
              const result = await this.coordinator.replicate(sourceTarget, targetTarget, {

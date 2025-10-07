@@ -142,23 +142,46 @@ export class RemoteReplicationTarget extends ReplicationTarget {
 }
 
 export class ReplicationTargetFactory {
-  static create(
+  static async create(
     url: string, 
     getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null,
-    currentPort?: number
-  ): ReplicationTarget {
+    currentServerUuid?: string
+  ): Promise<ReplicationTarget> {
     const info = this.parseUrl(url);
     
-    // Check if this is a local database on the same port
-    if (getDatabaseFn && currentPort && (info.host === 'localhost' || info.host === '127.0.0.1') && info.port === currentPort) {
-      const database = getDatabaseFn(info.host, info.port, info.database);
-      if (database) {
-        return new LocalReplicationTarget(info, database);
+    // If we have a current server UUID, check if the target URL points to the same server
+    if (currentServerUuid) {
+      try {
+        const targetServerUuid = await this.getServerUuid(info);
+        if (targetServerUuid === currentServerUuid) {
+          // This is the same server instance, create a local target
+          if (getDatabaseFn) {
+            const database = getDatabaseFn(info.host, info.port, info.database);
+            if (database) {
+              return new LocalReplicationTarget(info, database);
+            }
+          }
+        }
+      } catch (error) {
+        // If we can't get the server UUID (network error, etc.), fall back to remote
+        console.warn(`Could not determine if ${url} is local (${error}), treating as remote`);
       }
     }
     
     // Default to remote target
     return new RemoteReplicationTarget(info);
+  }
+
+  private static async getServerUuid(info: { host: string; port: number }): Promise<string> {
+    const serverUrl = `http://${info.host}:${info.port}/`;
+    const response = await fetch(serverUrl);
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch server info: ${response.status} ${response.statusText}`);
+    }
+    
+    const serverInfo = await response.json();
+    return serverInfo.uuid;
   }
 
   private static parseUrl(url: string): ReplicationTargetInfo {

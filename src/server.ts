@@ -13,9 +13,11 @@ export class CouchDBServer {
   private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
   private replicationEngine: ReplicationEngine = new ReplicationEngine();
   private startTime?: Date;
+  private serverUuid: string;
 
   constructor(port: number = 5984) {
     this.port = port;
+    this.serverUuid = uuidv4();
     this.app = express();
     this.setupMiddleware();
     this.setupRoutes();
@@ -102,7 +104,7 @@ export class CouchDBServer {
       couchdb: 'Welcome',
       version: '3.2.2',
       git_sha: 'c298091a4',
-      uuid: uuidv4(),
+      uuid: this.serverUuid,
       features: ['access-ready', 'partitioned', 'pluggable-storage-engines', 'reshard', 'scheduler'],
       vendor: {
         name: 'The Apache Software Foundation'
@@ -633,7 +635,7 @@ export class CouchDBServer {
       this.replicationEngine.setDatabaseAccess(
         (host: string, port: number, database: string) => this.getDatabase(database) || null,
         (host: string, port: number, database: string) => this.createDatabaseInternal(database),
-        this.port
+        this.serverUuid
       );
 
       // Start replication
@@ -881,7 +883,7 @@ export class CouchDBServer {
     this.replicationEngine.setDatabaseAccess(
       (host: string, port: number, database: string) => this.getDatabase(database) || null,
       (host: string, port: number, database: string) => this.createDatabaseInternal(database),
-      this.port
+      this.serverUuid
     );
 
     // Start replication using the existing replication engine
@@ -1197,6 +1199,10 @@ export class CouchDBServer {
 
   public getDatabaseNames(): string[] {
     return Array.from(this.databases.keys());
+  }
+
+  public getServerUuid(): string {
+    return this.serverUuid;
   }
 
   // Symbol.asyncDispose implementation for async using statement support
