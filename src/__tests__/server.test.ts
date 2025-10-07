@@ -575,7 +575,264 @@ describe('Server Reset Endpoint', () => {
       await server.stop();
     });
 
-    test('should replicate between two separate server instances', async () => {
+    test('should replicate between two local databases on same server', async () => {
+      const server = new CouchDBServer(6007);
+      await server.start();
+      
+      try {
+        // Create two databases on the same server
+        await fetch('http://localhost:6007/db1', { method: 'PUT' });
+        await fetch('http://localhost:6007/db2', { method: 'PUT' });
+        
+        // Add documents to db1
+        const doc1Response = await fetch('http://localhost:6007/db1/doc1', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Local Doc 1', value: 100 })
+        });
+        expect(doc1Response.ok).toBe(true);
+        
+        const doc2Response = await fetch('http://localhost:6007/db1/doc2', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Local Doc 2', value: 200 })
+        });
+        expect(doc2Response.ok).toBe(true);
+        
+        // Start replication from db1 to db2
+        const replicateResponse = await fetch('http://localhost:6007/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6007/db1',
+            target: 'http://localhost:6007/db2',
+            continuous: false
+          })
+        });
+        
+        expect(replicateResponse.ok).toBe(true);
+        
+        // Wait for replication to complete by polling active tasks
+        let attempts = 0;
+        const maxAttempts = 50;
+        while (attempts < maxAttempts) {
+          const activeTasksResponse = await fetch('http://localhost:6007/_active_tasks');
+          const activeTasks = await activeTasksResponse.json();
+          
+          const runningReplications = activeTasks.filter((task: any) => 
+            task.type === 'replication' && task.status === 'running'
+          );
+          
+          if (runningReplications.length === 0) {
+            break;
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 100));
+          attempts++;
+        }
+        
+        if (attempts >= maxAttempts) {
+          throw new Error('Local replication did not complete within timeout');
+        }
+        
+        // Verify documents were replicated to db2
+        const getDoc1Response = await fetch('http://localhost:6007/db2/doc1');
+        expect(getDoc1Response.ok).toBe(true);
+        const replicatedDoc1 = await getDoc1Response.json();
+        expect(replicatedDoc1.name).toBe('Local Doc 1');
+        expect(replicatedDoc1.value).toBe(100);
+        
+        const getDoc2Response = await fetch('http://localhost:6007/db2/doc2');
+        expect(getDoc2Response.ok).toBe(true);
+        const replicatedDoc2 = await getDoc2Response.json();
+        expect(replicatedDoc2.name).toBe('Local Doc 2');
+        expect(replicatedDoc2.value).toBe(200);
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
+    test('should replicate from local to remote database', async () => {
+      // Start two separate servers
+      const server1 = new CouchDBServer(6008);
+      const server2 = new CouchDBServer(6009);
+      
+      await server1.start();
+      await server2.start();
+      
+      try {
+        // Create databases on both servers
+        await fetch('http://localhost:6008/local', { method: 'PUT' });
+        await fetch('http://localhost:6009/remote', { method: 'PUT' });
+        
+        // Add documents to server1's local database
+        const doc1Response = await fetch('http://localhost:6008/local/doc1', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Local to Remote Doc', value: 500 })
+        });
+        expect(doc1Response.ok).toBe(true);
+        
+        // Start replication from server1 (local) to server2 (remote)
+        const replicateResponse = await fetch('http://localhost:6008/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6008/local',
+            target: 'http://localhost:6009/remote',
+            continuous: false
+          })
+        });
+        
+        expect(replicateResponse.ok).toBe(true);
+        
+        // Wait for replication to complete by polling active tasks
+        let attempts = 0;
+        const maxAttempts = 50;
+        while (attempts < maxAttempts) {
+          const activeTasksResponse = await fetch('http://localhost:6008/_active_tasks');
+          const activeTasks = await activeTasksResponse.json();
+          
+          const runningReplications = activeTasks.filter((task: any) => 
+            task.type === 'replication' && task.status === 'running'
+          );
+          
+          if (runningReplications.length === 0) {
+            break;
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 100));
+          attempts++;
+        }
+        
+        if (attempts >= maxAttempts) {
+          throw new Error('Local to remote replication did not complete within timeout');
+        }
+        
+        // Verify document was replicated to remote server
+        const getDoc1Response = await fetch('http://localhost:6009/remote/doc1');
+        expect(getDoc1Response.ok).toBe(true);
+        const replicatedDoc1 = await getDoc1Response.json();
+        expect(replicatedDoc1.name).toBe('Local to Remote Doc');
+        expect(replicatedDoc1.value).toBe(500);
+        
+      } finally {
+        await server1.stop();
+        await server2.stop();
+      }
+    });
+
+    test('should replicate from remote to local database', async () => {
+      // Start two separate servers
+      const server1 = new CouchDBServer(6010);
+      const server2 = new CouchDBServer(6011);
+      
+      await server1.start();
+      await server2.start();
+      
+      try {
+        // Create databases on both servers
+        await fetch('http://localhost:6010/remote', { method: 'PUT' });
+        await fetch('http://localhost:6011/local', { method: 'PUT' });
+        
+        // Add documents to server1's remote database
+        const doc1Response = await fetch('http://localhost:6010/remote/doc1', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Remote to Local Doc', value: 600 })
+        });
+        expect(doc1Response.ok).toBe(true);
+        
+        // Start replication from server1 (remote) to server2 (local)
+        const replicateResponse = await fetch('http://localhost:6011/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6010/remote',
+            target: 'http://localhost:6011/local',
+            continuous: false
+          })
+        });
+        
+        expect(replicateResponse.ok).toBe(true);
+        
+        // Wait for replication to complete by polling active tasks
+        let attempts = 0;
+        const maxAttempts = 50;
+        while (attempts < maxAttempts) {
+          const activeTasksResponse = await fetch('http://localhost:6011/_active_tasks');
+          const activeTasks = await activeTasksResponse.json();
+          
+          const runningReplications = activeTasks.filter((task: any) => 
+            task.type === 'replication' && task.status === 'running'
+          );
+          
+          if (runningReplications.length === 0) {
+            break;
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 100));
+          attempts++;
+        }
+        
+        if (attempts >= maxAttempts) {
+          throw new Error('Remote to local replication did not complete within timeout');
+        }
+        
+        // Verify document was replicated to local server
+        const getDoc1Response = await fetch('http://localhost:6011/local/doc1');
+        expect(getDoc1Response.ok).toBe(true);
+        const replicatedDoc1 = await getDoc1Response.json();
+        expect(replicatedDoc1.name).toBe('Remote to Local Doc');
+        expect(replicatedDoc1.value).toBe(600);
+        
+      } finally {
+        await server1.stop();
+        await server2.stop();
+      }
+    });
+
+    test('should reject replication between two remote databases', async () => {
+      // Start three separate servers
+      const server1 = new CouchDBServer(6012);
+      const server2 = new CouchDBServer(6013);
+      const server3 = new CouchDBServer(6014);
+      
+      await server1.start();
+      await server2.start();
+      await server3.start();
+      
+      try {
+        // Create databases on server2 and server3
+        await fetch('http://localhost:6013/remote1', { method: 'PUT' });
+        await fetch('http://localhost:6014/remote2', { method: 'PUT' });
+        
+        // Try to replicate from server2 to server3 using server1
+        const replicateResponse = await fetch('http://localhost:6012/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6013/remote1',
+            target: 'http://localhost:6014/remote2',
+            continuous: false
+          })
+        });
+        
+        // This should fail because we don't support remote-to-remote replication
+        expect(replicateResponse.ok).toBe(false);
+        const error = await replicateResponse.json();
+        expect(error.error).toBe('internal_server_error');
+        expect(error.reason).toContain('Replication between two remote databases is not supported');
+        
+      } finally {
+        await server1.stop();
+        await server2.stop();
+        await server3.stop();
+      }
+    });
+
+    test('should replicate between two separate server instances (remote to remote)', async () => {
       // Start two separate servers
       const server1 = new CouchDBServer(6005);
       const server2 = new CouchDBServer(6006);

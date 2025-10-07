@@ -225,6 +225,7 @@ export class ReplicationEngine {
       console.error(`Replication failed: ${error}`);
       task.status = 'failed';
       task.error = error instanceof Error ? error.message : 'Unknown error';
+      throw error; // Re-throw the error so it can be caught by the caller
     }
   }
 
