@@ -12,9 +12,6 @@ export class LocalDocumentController {
     app.get('/:db/_local/:docid', this.getLocalDocument.bind(this));
     app.put('/:db/_local/:docid', this.createOrUpdateLocalDocument.bind(this));
     app.delete('/:db/_local/:docid', this.deleteLocalDocument.bind(this));
-    
-    // Database maintenance endpoints
-    app.post('/:db/_ensure_full_commit', this.ensureFullCommit.bind(this));
   }
 
   getLocalDocument(req: Request, res: Response): void {
@@ -99,23 +96,4 @@ export class LocalDocumentController {
     }
   }
 
-  ensureFullCommit(req: Request, res: Response): void {
-    const dbName = req.params.db;
-    
-    const database = this.databaseManager.getDatabase(dbName);
-    if (!database) {
-      res.status(404).json({
-        error: 'not_found',
-        reason: 'Database not found'
-      });
-      return;
-    }
-
-    // For in-memory storage, all changes are already "committed"
-    // This is a no-op but we return the expected response format
-    res.json({
-      instance_start_time: this.startTime?.toISOString() || new Date().toISOString(),
-      ok: true
-    });
-  }
 }

@@ -7,8 +7,7 @@ describe('CouchDB Server - Utilities', () => {
   let port: number;
 
   beforeAll(async () => {
-    server = new CouchDBServer(0); // Use port 0 to get a free port
-    await server.start();
+    server = await CouchDBServer.start(0); // Use port 0 to get a free port
     port = server.getPort();
     client = new CouchDBClient(`http://localhost:${port}`);
     // Small delay to ensure server is fully ready
@@ -16,7 +15,7 @@ describe('CouchDB Server - Utilities', () => {
   });
 
   afterAll(async () => {
-    await server.stop();
+    await server[Symbol.asyncDispose]();
   });
 
   test('should reset server and clear all databases', async () => {
@@ -49,8 +48,7 @@ describe('CouchDB Server - Utilities', () => {
   });
 
   test('should support async disposal', async () => {
-    const testServer = new CouchDBServer(0); // Use port 0 to get a free port
-    await testServer.start();
+    const testServer = await CouchDBServer.start(0); // Use port 0 to get a free port
     const testPort = testServer.getPort();
     
     // Verify server is running
@@ -70,8 +68,7 @@ describe('CouchDB Server - Utilities', () => {
   });
 
   test.skip('should properly clean up streaming connections when stopped', async () => {
-    const testServer = new CouchDBServer(0); // Use port 0 to get a free port
-    await testServer.start();
+    const testServer = await CouchDBServer.start(0); // Use port 0 to get a free port
     const testPort = testServer.getPort();
     
     // Create a test database
@@ -96,7 +93,7 @@ describe('CouchDB Server - Utilities', () => {
     controller.abort();
     
     // Stop the server - this should clean up all connections
-    await testServer.stop();
+      await testServer[Symbol.asyncDispose]();
     
     // Both requests should be aborted
     const results = await Promise.allSettled([continuousPromise, eventSourcePromise]);

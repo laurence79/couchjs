@@ -86,4 +86,13 @@ export class AbortControllerManager {
     // Clear all operations after waiting
     this.activeOperations.clear();
   }
+
+  /**
+   * Async disposal method that aborts all operations and waits for completion
+   * This implements Symbol.asyncDispose for automatic cleanup
+   */
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.abortAll();
+    await this.waitForCompletion();
+  }
 }

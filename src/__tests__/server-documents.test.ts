@@ -8,14 +8,13 @@ describe('CouchDB Server - Document Operations', () => {
   let port: number;
 
   beforeAll(async () => {
-    server = new CouchDBServer(0); // Use port 0 to get a free port
-    await server.start();
+    server = await CouchDBServer.start(0); // Use port 0 to get a free port
     port = server.getPort();
     client = new CouchDBClient(`http://localhost:${port}`);
   });
 
   afterAll(async () => {
-    await server.stop();
+    await server[Symbol.asyncDispose]();
   });
 
   beforeEach(() => {

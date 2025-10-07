@@ -35,7 +35,16 @@ export class CouchDBServer {
   private schedulerController!: SchedulerController;
   private localDocumentController!: LocalDocumentController;
 
-  constructor(port: number = 5984) {
+  /**
+   * Create and start a new CouchDB server instance
+   */
+  static async start(port: number = 5984): Promise<CouchDBServer> {
+    const server = new CouchDBServer(port);
+    await server.start();
+    return server;
+  }
+
+  private constructor(port: number = 5984) {
     this.port = port;
     this.serverUuid = uuidv4();
     this.app = express();
@@ -57,7 +66,7 @@ export class CouchDBServer {
       this.serverUuid,
     );
 
-    this.databaseController = new DatabaseController(this.databaseManager);
+    this.databaseController = new DatabaseController(this.databaseManager, this.startTime);
 
     this.documentController = new DocumentController(
       this.databaseManager
@@ -158,11 +167,12 @@ export class CouchDBServer {
     this.databaseManager.clearAllDatabases();
   }
 
-  public async start(): Promise<void> {
+  private async start(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.startTime = new Date();
       
       this.server = this.app.listen(this.port, () => {
+        this.port = this.server.address().port; // Update port if 0 was used
         console.log(`CouchDB server running on port ${this.port}`);
         resolve();
       });
@@ -184,40 +194,33 @@ export class CouchDBServer {
     return this.port;
   }
 
-  public async stop(): Promise<void> {
-    return new Promise((resolve) => {
-      if (!this.server) {
-        resolve();
-        return;
-      }
+  public async [Symbol.asyncDispose](): Promise<void> {
+    if (!this.server) {
+      return;
+    }
 
-      console.log('Stopping CouchDB server...');
-      
-      // Abort all active operations
-      this.abortControllerManager.abortAll();
-      
-      // Wait for operations to complete
-      this.abortControllerManager.waitForCompletion().then(() => {
-        // Clear all active connections
-        for (const connection of this.activeConnections) {
-          this.cleanupConnection(connection);
-        }
-        
-        // Clear replication engine
-        this.replicationEngine.clear();
-        
-        // Dispose of all databases
-        this.clearAllDatabases();
-        
-        this.server.close(() => {
-          console.log('CouchDB server stopped');
-          resolve();
-        });
+    console.log('Stopping CouchDB server...');
+    
+    // Use AbortControllerManager's async disposal to abort all operations and wait for completion
+    await this.abortControllerManager[Symbol.asyncDispose]();
+    
+    // Clear all active connections
+    for (const connection of this.activeConnections) {
+      this.cleanupConnection(connection);
+    }
+    
+    // Dispose of replication engine and database manager
+    await Promise.all([
+      this.replicationEngine[Symbol.asyncDispose](),
+      this.databaseManager[Symbol.asyncDispose]()
+    ]);
+    
+    // Close the server
+    return new Promise<void>((resolve) => {
+      this.server.close(() => {
+        console.log('CouchDB server stopped');
+        resolve();
       });
     });
-  }
-
-  public async [Symbol.asyncDispose](): Promise<void> {
-    await this.stop();
   }
 }

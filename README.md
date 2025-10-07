@@ -62,8 +62,7 @@ The package automatically provides the correct module format based on your envir
 import { CouchDBServer, CouchDBClient } from 'couchjs';
 
 // Start the server
-const server = new CouchDBServer(5984);
-await server.start();
+const server = await CouchDBServer.start(5984);
 
 // Create a client
 const client = new CouchDBClient('http://localhost:5984');
@@ -151,7 +150,7 @@ const activeTasks = await client.getActiveTasks();
 console.log('Active replications:', activeTasks);
 
 // Stop the server
-await server.stop();
+await server[Symbol.asyncDispose]();
 ```
 
 ### Resource Management
@@ -159,8 +158,7 @@ await server.stop();
 ```typescript
 import { CouchDBServer, CouchDBClient } from 'couchjs';
 
-const server = new CouchDBServer(5984);
-await server.start();
+const server = await CouchDBServer.start(5984);
 
 try {
   const client = new CouchDBClient('http://localhost:5984');
@@ -169,10 +167,7 @@ try {
   
   // Your application logic here
 } finally {
-  // Proper async cleanup
-  await server.stop();
-  
-  // Or for async using statements (when available)
+  // Proper async cleanup using Symbol.asyncDispose
   await server[Symbol.asyncDispose]();
 }
 ```
@@ -193,18 +188,17 @@ console.log(result.message); // "Server reset successfully"
 Main server class that implements the CouchDB HTTP API.
 
 ```typescript
-const server = new CouchDBServer(port: number = 5984);
-await server.start();
-await server.stop();
+// Create and start server in one call
+const server = await CouchDBServer.start(port: number = 5984);
 
-// Resource management
-await server.stop(); // Manual cleanup
-await server[Symbol.asyncDispose](); // For async using statements
+// Resource management - use Symbol.asyncDispose for cleanup
+await server[Symbol.asyncDispose]();
 
 // Utility methods
 server.getDatabase(name: string);
 server.clearAllDatabases();
 server.getDatabaseNames();
+server.getPort();
 ```
 
 ### CouchDBClient
@@ -255,8 +249,7 @@ await client.deleteLocalDocument(dbName: string, docId: string, rev: string);
 Direct access to database instances for advanced usage.
 
 ```typescript
-const server = new CouchDBServer(5984);
-await server.start();
+const server = await CouchDBServer.start(5984);
 
 const db = server.getDatabase('mydb');
 if (db) {
@@ -265,6 +258,9 @@ if (db) {
   db.getAllDocuments();
   db.clear();
 }
+
+// Cleanup
+await server[Symbol.asyncDispose]();
 ```
 
 ## CouchDB API Implementation Status

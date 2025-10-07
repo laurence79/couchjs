@@ -187,6 +187,14 @@ export class ReplicationEngine {
     this.clear();
   }
 
+  /**
+   * Async disposal method that clears all replication tasks
+   * This implements Symbol.asyncDispose for automatic cleanup
+   */
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.clear();
+  }
+
   private async performReplication(task: ReplicationTask, sessionId: string): Promise<void> {
     await this.abortControllerManager.track(`replication_${task.id}`, async (controller: AbortController) => {
       return await this.performReplicationInternal(task, sessionId, controller);

@@ -3,8 +3,7 @@ import { CouchDBClient } from '../client.js';
 
 // Helper function to create a server with a free port
 async function createTestServer(): Promise<{ server: CouchDBServer; port: number }> {
-  const server = new CouchDBServer(0); // Use port 0 to get a free port
-  await server.start();
+  const server = await CouchDBServer.start(0); // Use port 0 to get a free port
   const port = server.getPort();
   return { server, port };
 }
@@ -42,7 +41,7 @@ describe('CouchDB Server - Replication', () => {
     expect(result.ok).toBe(true);
     expect(result.session_id).toBeDefined();
     
-    await server.stop();
+    await server[Symbol.asyncDispose]();
   });
 
   test('should actually replicate documents between databases', async () => {
@@ -88,7 +87,7 @@ describe('CouchDB Server - Replication', () => {
     expect(replicatedDoc.name).toBe('Test Document');
     expect(replicatedDoc.value).toBe(42);
     
-    await server.stop();
+    await server[Symbol.asyncDispose]();
   });
 
   test('should reject replication requests without source and target', async () => {
@@ -105,7 +104,7 @@ describe('CouchDB Server - Replication', () => {
     expect(result.error).toBe('bad_request');
     expect(result.reason).toContain('source and target are required');
     
-    await server.stop();
+    await server[Symbol.asyncDispose]();
   });
 
   test('should replicate between two local databases on same server', async () => {
@@ -159,7 +158,7 @@ describe('CouchDB Server - Replication', () => {
       expect(doc2.value).toBe(200);
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -203,8 +202,8 @@ describe('CouchDB Server - Replication', () => {
       expect(replicatedDoc.value).toBe(42);
       
     } finally {
-      await sourceServer.server.stop();
-      await targetServer.server.stop();
+      await sourceServer.server[Symbol.asyncDispose]();
+      await targetServer.server[Symbol.asyncDispose]();
     }
   });
 
@@ -248,8 +247,8 @@ describe('CouchDB Server - Replication', () => {
       expect(replicatedDoc.value).toBe(84);
       
     } finally {
-      await sourceServer.server.stop();
-      await targetServer.server.stop();
+      await sourceServer.server[Symbol.asyncDispose]();
+      await targetServer.server[Symbol.asyncDispose]();
     }
   });
 
@@ -281,7 +280,7 @@ describe('CouchDB Server - Replication', () => {
       // The actual document replication in continuous mode is complex and can be tested separately
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -336,7 +335,7 @@ describe('CouchDB Server - Replication', () => {
       await new Promise(resolve => setTimeout(resolve, 100));
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -357,7 +356,7 @@ describe('CouchDB Server - Replication', () => {
       expect(Array.isArray(docs.docs)).toBe(true);
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -403,7 +402,7 @@ describe('CouchDB Server - Replication', () => {
       expect(deleteResult.ok).toBe(true);
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -428,7 +427,7 @@ describe('CouchDB Server - Replication', () => {
       expect(result.instance_start_time).toBeDefined();
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -455,7 +454,7 @@ describe('CouchDB Server - Replication', () => {
       expect(validResult.ok).toBe(true);
       
     } finally {
-      await server.stop();
+      await server[Symbol.asyncDispose]();
     }
   });
 
@@ -502,8 +501,8 @@ describe('CouchDB Server - Replication', () => {
       await new Promise(resolve => setTimeout(resolve, 100));
       
     } finally {
-      await sourceServer.server.stop();
-      await targetServer.server.stop();
+      await sourceServer.server[Symbol.asyncDispose]();
+      await targetServer.server[Symbol.asyncDispose]();
     }
   });
 
@@ -588,8 +587,8 @@ describe('CouchDB Server - Replication', () => {
       expect(doc3.value).toBe(300);
       
     } finally {
-      await sourceServer.server.stop();
-      await targetServer.server.stop();
+      await sourceServer.server[Symbol.asyncDispose]();
+      await targetServer.server[Symbol.asyncDispose]();
     }
   });
 });
