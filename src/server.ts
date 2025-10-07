@@ -3,7 +3,6 @@ import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
 import { InMemoryDatabase } from './database.js';
 import { DatabaseManager } from './database-manager.js';
-import { ReplicationEngine } from './replication-engine.js';
 import { AbortControllerManager } from './abort-controller-manager.js';
 import { ServerController } from './controllers/server-controller.js';
 import { DatabaseController } from './controllers/database-controller.js';
@@ -11,7 +10,6 @@ import { DocumentController } from './controllers/document-controller.js';
 import { ChangesFeedController } from './controllers/changes-feed-controller.js';
 import { DesignDocumentController } from './controllers/design-document-controller.js';
 import { ReplicationController } from './controllers/replication-controller.js';
-import { SchedulerController } from './controllers/scheduler-controller.js';
 import { LocalDocumentController } from './controllers/local-document-controller.js';
 
 export class CouchDBServer {
@@ -19,7 +17,6 @@ export class CouchDBServer {
   private databaseManager: DatabaseManager = new DatabaseManager();
   private server: any;
   private port: number;
-  private replicationEngine!: ReplicationEngine;
   private abortControllerManager: AbortControllerManager = new AbortControllerManager();
   private startTime?: Date;
   private serverUuid: string;
@@ -31,7 +28,6 @@ export class CouchDBServer {
   private changesFeedController!: ChangesFeedController;
   private designDocumentController!: DesignDocumentController;
   private replicationController!: ReplicationController;
-  private schedulerController!: SchedulerController;
   private localDocumentController!: LocalDocumentController;
 
   /**
@@ -48,8 +44,6 @@ export class CouchDBServer {
     this.serverUuid = uuidv4();
     this.app = express();
     
-    // Initialize replication engine with abort controller manager
-    this.replicationEngine = new ReplicationEngine(this.abortControllerManager);
     
     // Initialize controllers
     this.initializeControllers();
@@ -79,13 +73,8 @@ export class CouchDBServer {
 
     this.replicationController = new ReplicationController(
       this.databaseManager,
-      this.replicationEngine,
       this.serverUuid,
-    );
-
-    this.schedulerController = new SchedulerController(
-      this.databaseManager,
-      this.replicationEngine
+      this.abortControllerManager
     );
 
     this.localDocumentController = new LocalDocumentController(
@@ -115,7 +104,6 @@ export class CouchDBServer {
     // Order matters: more specific routes should be registered first
     this.serverController.apply(this.app);
     this.replicationController.apply(this.app);
-    this.schedulerController.apply(this.app);
     this.localDocumentController.apply(this.app);
     this.databaseController.apply(this.app);
     this.changesFeedController.apply(this.app);
@@ -192,7 +180,7 @@ export class CouchDBServer {
     
     // Dispose of all controllers and managers
     await Promise.all([
-      this.replicationEngine[Symbol.asyncDispose](),
+      this.replicationController[Symbol.asyncDispose](),
       this.databaseManager[Symbol.asyncDispose](),
       this.changesFeedController[Symbol.asyncDispose]()
     ]);
