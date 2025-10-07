@@ -3,7 +3,6 @@ import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
 import { InMemoryDatabase } from './database.js';
 import { DatabaseManager } from './database-manager.js';
-import { AbortControllerManager } from './abort-controller-manager.js';
 import { ServerController } from './controllers/server-controller.js';
 import { DatabaseController } from './controllers/database-controller.js';
 import { DocumentController } from './controllers/document-controller.js';
@@ -17,7 +16,6 @@ export class CouchDBServer {
   private databaseManager: DatabaseManager = new DatabaseManager();
   private server: any;
   private port: number;
-  private abortControllerManager: AbortControllerManager = new AbortControllerManager();
   private startTime?: Date;
   private serverUuid: string;
 
@@ -73,8 +71,7 @@ export class CouchDBServer {
 
     this.replicationController = new ReplicationController(
       this.databaseManager,
-      this.serverUuid,
-      this.abortControllerManager
+      this.serverUuid
     );
 
     this.localDocumentController = new LocalDocumentController(
@@ -175,8 +172,6 @@ export class CouchDBServer {
 
     console.log('Stopping CouchDB server...');
     
-    // Use AbortControllerManager's async disposal to abort all operations and wait for completion
-    await this.abortControllerManager[Symbol.asyncDispose]();
     
     // Dispose of all controllers and managers
     await Promise.all([

@@ -5,14 +5,15 @@ import { AbortControllerManager } from '../abort-controller-manager.js';
 
 export class ReplicationController {
   private replicationEngine: ReplicationEngine;
+  private abortControllerManager: AbortControllerManager;
 
   constructor(
     private databaseManager: DatabaseManager,
-    private serverUuid: string,
-    abortControllerManager: AbortControllerManager
+    private serverUuid: string
   ) {
-    // Own and manage the replication engine
-    this.replicationEngine = new ReplicationEngine(abortControllerManager);
+    // Own and manage the abort controller manager and replication engine
+    this.abortControllerManager = new AbortControllerManager();
+    this.replicationEngine = new ReplicationEngine(this.abortControllerManager);
   }
 
   apply(app: Application): void {
@@ -429,10 +430,13 @@ export class ReplicationController {
   }
 
   /**
-   * Async disposal method that cleans up the replication engine
+   * Async disposal method that cleans up the abort controller manager and replication engine
    * This implements Symbol.asyncDispose for automatic cleanup
    */
   async [Symbol.asyncDispose](): Promise<void> {
-    await this.replicationEngine[Symbol.asyncDispose]();
+    await Promise.all([
+      this.abortControllerManager[Symbol.asyncDispose](),
+      this.replicationEngine[Symbol.asyncDispose]()
+    ]);
   }
 }
