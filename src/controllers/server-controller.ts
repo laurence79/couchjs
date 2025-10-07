@@ -1,11 +1,11 @@
 import { Request, Response, Application } from 'express';
 import { CouchServerInfo } from '../types.js';
+import { DatabaseManager } from '../database-manager.js';
 
 export class ServerController {
   constructor(
-    private databases: Map<string, any>,
-    private serverUuid: string,
-    private clearAllDatabases: () => void
+    private databaseManager: DatabaseManager,
+    private serverUuid: string
   ) {}
 
   apply(app: Application): void {
@@ -31,7 +31,7 @@ export class ServerController {
   }
 
   resetServer(req: Request, res: Response): void {
-    this.clearAllDatabases();
+    this.databaseManager.clearAllDatabases();
     res.json({ 
       ok: true, 
       message: 'Server reset successfully',

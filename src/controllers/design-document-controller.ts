@@ -1,10 +1,10 @@
 import { Request, Response, Application } from 'express';
-import { InMemoryDatabase } from '../database.js';
+import { DatabaseManager } from '../database-manager.js';
 import { DesignDocument, ViewOptions } from '../types.js';
 
 export class DesignDocumentController {
   constructor(
-    private databases: Map<string, InMemoryDatabase>
+    private databaseManager: DatabaseManager
   ) {}
 
   apply(app: Application): void {
@@ -20,7 +20,7 @@ export class DesignDocumentController {
   getDesignDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const ddocId = `_design/${req.params.ddoc}`;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -45,7 +45,7 @@ export class DesignDocumentController {
   createOrUpdateDesignDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const ddocId = `_design/${req.params.ddoc}`;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -83,7 +83,7 @@ export class DesignDocumentController {
   deleteDesignDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const ddocId = `_design/${req.params.ddoc}`;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -106,7 +106,7 @@ export class DesignDocumentController {
     const dbName = req.params.db;
     const ddocId = `_design/${req.params.ddoc}`;
     const viewName = req.params.view;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({

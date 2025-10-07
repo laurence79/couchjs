@@ -1,10 +1,11 @@
 import { Request, Response, Application } from 'express';
+import { DatabaseManager } from '../database-manager.js';
 import { InMemoryDatabase } from '../database.js';
 import { ChangesOptions } from '../types.js';
 
 export class ChangesFeedController {
   constructor(
-    private databases: Map<string, InMemoryDatabase>,
+    private databaseManager: DatabaseManager,
     private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }>,
     private cleanupConnection: (connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }) => void
   ) {}
@@ -16,7 +17,7 @@ export class ChangesFeedController {
 
   getChanges(req: Request, res: Response): void {
     const dbName = req.params.db;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({

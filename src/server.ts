@@ -2,7 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
 import { InMemoryDatabase } from './database.js';
-import { CouchDocument, CouchResponse, CouchServerInfo, DatabaseOptions, ChangesOptions, DesignDocument, ViewOptions } from './types.js';
+import { DatabaseManager } from './database-manager.js';
 import { ReplicationEngine } from './replication-engine.js';
 import { AbortControllerManager } from './abort-controller-manager.js';
 import { ServerController } from './controllers/server-controller.js';
@@ -16,7 +16,7 @@ import { LocalDocumentController } from './controllers/local-document-controller
 
 export class CouchDBServer {
   private app: express.Application;
-  private databases: Map<string, InMemoryDatabase> = new Map();
+  private databaseManager: DatabaseManager = new DatabaseManager();
   private server: any;
   private port: number;
   private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
@@ -53,42 +53,37 @@ export class CouchDBServer {
 
   private initializeControllers(): void {
     this.serverController = new ServerController(
-      this.databases,
+      this.databaseManager,
       this.serverUuid,
-      () => this.clearAllDatabases()
     );
 
-    this.databaseController = new DatabaseController(this.databases);
+    this.databaseController = new DatabaseController(this.databaseManager);
 
     this.documentController = new DocumentController(
-      this.databases,
-      this.activeConnections,
-      (connection) => this.cleanupConnection(connection)
+      this.databaseManager
     );
 
     this.changesFeedController = new ChangesFeedController(
-      this.databases,
+      this.databaseManager,
       this.activeConnections,
       (connection) => this.cleanupConnection(connection)
     );
 
-    this.designDocumentController = new DesignDocumentController(this.databases);
+    this.designDocumentController = new DesignDocumentController(this.databaseManager);
 
     this.replicationController = new ReplicationController(
-      this.databases,
+      this.databaseManager,
       this.replicationEngine,
       this.serverUuid,
-      (name) => this.getDatabase(name),
-      (name) => this.createDatabaseInternal(name)
     );
 
     this.schedulerController = new SchedulerController(
-      this.databases,
+      this.databaseManager,
       this.replicationEngine
     );
 
     this.localDocumentController = new LocalDocumentController(
-      (name) => this.getDatabase(name),
+      this.databaseManager,
       this.startTime
     );
   }
@@ -156,23 +151,11 @@ export class CouchDBServer {
 
   // Utility methods for testing
   public getDatabase(name: string): InMemoryDatabase | undefined {
-    return this.databases.get(name);
-  }
-
-  private createDatabaseInternal(name: string): InMemoryDatabase {
-    const db = new InMemoryDatabase(name);
-    this.databases.set(name, db);
-    return db;
+    return this.databaseManager.getDatabase(name);
   }
 
   public clearAllDatabases(): void {
-    // Dispose of all databases
-    for (const database of this.databases.values()) {
-      if (typeof (database as any)[Symbol.asyncDispose] === 'function') {
-        (database as any)[Symbol.asyncDispose]();
-      }
-    }
-    this.databases.clear();
+    this.databaseManager.clearAllDatabases();
   }
 
   public async start(): Promise<void> {

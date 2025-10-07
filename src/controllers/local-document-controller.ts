@@ -1,9 +1,9 @@
 import { Request, Response, Application } from 'express';
-import { InMemoryDatabase } from '../database.js';
+import { DatabaseManager } from '../database-manager.js';
 
 export class LocalDocumentController {
   constructor(
-    private getDatabase: (name: string) => InMemoryDatabase | undefined,
+    private databaseManager: DatabaseManager,
     private startTime?: Date
   ) {}
 
@@ -21,7 +21,7 @@ export class LocalDocumentController {
     const dbName = req.params.db;
     const docId = `_local/${req.params.docid}`;
     
-    const database = this.getDatabase(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     if (!database) {
       res.status(404).json({
         error: 'not_found',
@@ -48,7 +48,7 @@ export class LocalDocumentController {
     const doc = req.body;
     const rev = req.query.rev as string;
 
-    const database = this.getDatabase(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     if (!database) {
       res.status(404).json({
         error: 'not_found',
@@ -81,7 +81,7 @@ export class LocalDocumentController {
     const docId = `_local/${req.params.docid}`;
     const rev = req.query.rev as string;
 
-    const database = this.getDatabase(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     if (!database) {
       res.status(404).json({
         error: 'not_found',
@@ -102,7 +102,7 @@ export class LocalDocumentController {
   ensureFullCommit(req: Request, res: Response): void {
     const dbName = req.params.db;
     
-    const database = this.getDatabase(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     if (!database) {
       res.status(404).json({
         error: 'not_found',

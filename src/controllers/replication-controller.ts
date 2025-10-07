@@ -1,14 +1,12 @@
 import { Request, Response, Application } from 'express';
-import { InMemoryDatabase } from '../database.js';
+import { DatabaseManager } from '../database-manager.js';
 import { ReplicationEngine } from '../replication-engine.js';
 
 export class ReplicationController {
   constructor(
-    private databases: Map<string, InMemoryDatabase>,
+    private databaseManager: DatabaseManager,
     private replicationEngine: ReplicationEngine,
-    private serverUuid: string,
-    private getDatabase: (name: string) => InMemoryDatabase | undefined,
-    private createDatabaseInternal: (name: string) => InMemoryDatabase
+    private serverUuid: string
   ) {}
 
   apply(app: Application): void {
@@ -41,12 +39,12 @@ export class ReplicationController {
         return;
       }
 
-      // Set up database access for replication engine
-      this.replicationEngine.setDatabaseAccess(
-        (host: string, port: number, database: string) => this.getDatabase(database) || null,
-        (host: string, port: number, database: string) => this.createDatabaseInternal(database),
-        this.serverUuid
-      );
+            // Set up database access for replication engine
+            this.replicationEngine.setDatabaseAccess(
+              (host: string, port: number, database: string) => this.databaseManager.getDatabase(database) || null,
+              (host: string, port: number, database: string) => this.databaseManager.createOrGetDatabase(database),
+              this.serverUuid
+            );
 
       // Start replication
       const result = await this.replicationEngine.startReplication(source, target, {
@@ -123,15 +121,14 @@ export class ReplicationController {
   }
 
   initializeReplicatorDatabase(): void {
-    // Create the _replicator database if it doesn't exist
-    if (!this.databases.has('_replicator')) {
-      const replicatorDb = new InMemoryDatabase('_replicator');
-      this.databases.set('_replicator', replicatorDb);
-    }
+        // Create the _replicator database if it doesn't exist
+        if (!this.databaseManager.hasDatabase('_replicator')) {
+            this.databaseManager.createDatabase('_replicator');
+        }
   }
 
   getReplicatorDocs(req: Request, res: Response): void {
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     if (!replicatorDb) {
       res.status(404).json({
         error: 'not_found',
@@ -153,7 +150,7 @@ export class ReplicationController {
   }
 
   createReplicatorDoc(req: Request, res: Response): void {
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     if (!replicatorDb) {
       res.status(404).json({
         error: 'not_found',
@@ -190,7 +187,7 @@ export class ReplicationController {
   }
 
   getReplicatorDoc(req: Request, res: Response): void {
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     if (!replicatorDb) {
       res.status(404).json({
         error: 'not_found',
@@ -214,7 +211,7 @@ export class ReplicationController {
   }
 
   updateReplicatorDoc(req: Request, res: Response): void {
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     if (!replicatorDb) {
       res.status(404).json({
         error: 'not_found',
@@ -264,7 +261,7 @@ export class ReplicationController {
   }
 
   deleteReplicatorDoc(req: Request, res: Response): void {
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     if (!replicatorDb) {
       res.status(404).json({
         error: 'not_found',
@@ -289,12 +286,12 @@ export class ReplicationController {
   }
 
   private startReplicationFromDoc(doc: any): void {
-    // Set up database access for replication engine
-    this.replicationEngine.setDatabaseAccess(
-      (host: string, port: number, database: string) => this.getDatabase(database) || null,
-      (host: string, port: number, database: string) => this.createDatabaseInternal(database),
-      this.serverUuid
-    );
+            // Set up database access for replication engine
+            this.replicationEngine.setDatabaseAccess(
+              (host: string, port: number, database: string) => this.databaseManager.getDatabase(database) || null,
+              (host: string, port: number, database: string) => this.databaseManager.createOrGetDatabase(database),
+              this.serverUuid
+            );
 
     // Start replication using the existing replication engine
     this.replicationEngine.startReplication(

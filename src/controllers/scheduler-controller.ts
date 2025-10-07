@@ -1,10 +1,10 @@
 import { Request, Response, Application } from 'express';
-import { InMemoryDatabase } from '../database.js';
+import { DatabaseManager } from '../database-manager.js';
 import { ReplicationEngine } from '../replication-engine.js';
 
 export class SchedulerController {
   constructor(
-    private databases: Map<string, InMemoryDatabase>,
+    private databaseManager: DatabaseManager,
     private replicationEngine: ReplicationEngine
   ) {}
 
@@ -17,7 +17,7 @@ export class SchedulerController {
   getSchedulerJobs(req: Request, res: Response): void {
     // Return information about scheduled replication jobs
     const tasks = this.replicationEngine.getTasks();
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     
     const jobs = tasks.map(task => {
       // Try to find the corresponding replicator document
@@ -64,7 +64,7 @@ export class SchedulerController {
 
   getSchedulerDocs(req: Request, res: Response): void {
     // Return information about replication documents and their states
-    const replicatorDb = this.databases.get('_replicator');
+    const replicatorDb = this.databaseManager.getDatabase('_replicator');
     if (!replicatorDb) {
       res.status(404).json({
         error: 'not_found',

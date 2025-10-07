@@ -1,9 +1,9 @@
 import { Request, Response, Application } from 'express';
-import { InMemoryDatabase } from '../database.js';
+import { DatabaseManager } from '../database-manager.js';
 
 export class DatabaseController {
   constructor(
-    private databases: Map<string, InMemoryDatabase>
+    private databaseManager: DatabaseManager
   ) {}
 
   apply(app: Application): void {
@@ -15,14 +15,14 @@ export class DatabaseController {
   }
 
   getAllDatabases(req: Request, res: Response): void {
-    const dbNames = Array.from(this.databases.keys());
+    const dbNames = this.databaseManager.getAllDatabaseNames();
     res.json(dbNames);
   }
 
   createDatabase(req: Request, res: Response): void {
     const dbName = req.params.db;
-    
-    if (this.databases.has(dbName)) {
+
+    if (this.databaseManager.hasDatabase(dbName)) {
       res.status(412).json({
         error: 'file_exists',
         reason: 'The database could not be created, the file already exists.'
@@ -30,14 +30,14 @@ export class DatabaseController {
       return;
     }
 
-    this.databases.set(dbName, new InMemoryDatabase(dbName));
+    this.databaseManager.createDatabase(dbName);
     res.status(201).json({ ok: true });
   }
 
   getDatabaseInfo(req: Request, res: Response): void {
     const dbName = req.params.db;
-    const database = this.databases.get(dbName);
-    
+    const database = this.databaseManager.getDatabase(dbName);
+
     if (!database) {
       res.status(404).json({
         error: 'not_found',
@@ -51,8 +51,8 @@ export class DatabaseController {
 
   deleteDatabase(req: Request, res: Response): void {
     const dbName = req.params.db;
-    
-    if (!this.databases.has(dbName)) {
+
+    if (!this.databaseManager.hasDatabase(dbName)) {
       res.status(404).json({
         error: 'not_found',
         reason: 'missing'
@@ -60,7 +60,7 @@ export class DatabaseController {
       return;
     }
 
-    this.databases.delete(dbName);
+    this.databaseManager.deleteDatabase(dbName);
     res.json({ ok: true });
   }
 }

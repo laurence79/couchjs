@@ -1,12 +1,10 @@
 import { Request, Response, Application } from 'express';
-import { InMemoryDatabase } from '../database.js';
+import { DatabaseManager } from '../database-manager.js';
 import { CouchDocument } from '../types.js';
 
 export class DocumentController {
   constructor(
-    private databases: Map<string, InMemoryDatabase>,
-    private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }>,
-    private cleanupConnection: (connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }) => void
+    private databaseManager: DatabaseManager
   ) {}
 
   apply(app: Application): void {
@@ -23,7 +21,7 @@ export class DocumentController {
 
   getAllDocs(req: Request, res: Response): void {
     const dbName = req.params.db;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -49,7 +47,7 @@ export class DocumentController {
 
   bulkDocs(req: Request, res: Response): void {
     const dbName = req.params.db;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -75,7 +73,7 @@ export class DocumentController {
   getDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -100,7 +98,7 @@ export class DocumentController {
   headDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -128,7 +126,7 @@ export class DocumentController {
   createOrUpdateDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -165,7 +163,7 @@ export class DocumentController {
   deleteDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -190,7 +188,7 @@ export class DocumentController {
   copyDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const sourceDocId = req.params.docid;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
@@ -263,7 +261,7 @@ export class DocumentController {
 
   createDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
-    const database = this.databases.get(dbName);
+    const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
       res.status(404).json({
