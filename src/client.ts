@@ -1,0 +1,161 @@
+import { CouchDocument, CouchResponse, CouchBulkResponse, CouchViewResponse, QueryOptions, ChangesResponse, ChangesOptions, DesignDocument, ViewResponse, ViewOptions } from './types.js';
+
+export class CouchDBClient {
+  private baseUrl: string;
+
+  constructor(baseUrl: string = 'http://localhost:5984') {
+    this.baseUrl = baseUrl.replace(/\/$/, ''); // Remove trailing slash
+  }
+
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: any,
+    queryParams?: Record<string, string>
+  ): Promise<T> {
+    const url = new URL(path, this.baseUrl);
+    
+    if (queryParams) {
+      Object.entries(queryParams).forEach(([key, value]) => {
+        url.searchParams.set(key, value);
+      });
+    }
+
+    const options: RequestInit = {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    };
+
+    if (body) {
+      options.body = JSON.stringify(body);
+    }
+
+    const response = await fetch(url.toString(), options);
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(`HTTP ${response.status}: ${error.reason || response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  async getServerInfo() {
+    return this.request<any>('GET', '/');
+  }
+
+  async getAllDatabases(): Promise<string[]> {
+    return this.request('GET', '/_all_dbs');
+  }
+
+  async createDatabase(name: string): Promise<CouchResponse> {
+    return this.request('PUT', `/${name}`);
+  }
+
+  async getDatabaseInfo(name: string) {
+    return this.request<any>('GET', `/${name}`);
+  }
+
+  async deleteDatabase(name: string): Promise<CouchResponse> {
+    return this.request('DELETE', `/${name}`);
+  }
+
+  async createDocument(dbName: string, doc: CouchDocument): Promise<CouchResponse> {
+    return this.request('POST', `/${dbName}`, doc);
+  }
+
+  async getDocument(dbName: string, docId: string): Promise<CouchDocument> {
+    return this.request('GET', `/${dbName}/${docId}`);
+  }
+
+  async updateDocument(dbName: string, docId: string, doc: CouchDocument, rev?: string): Promise<CouchResponse> {
+    const queryParams = rev ? { rev } : undefined;
+    return this.request('PUT', `/${dbName}/${docId}`, doc, queryParams);
+  }
+
+  async deleteDocument(dbName: string, docId: string, rev?: string): Promise<CouchResponse> {
+    const queryParams = rev ? { rev } : undefined;
+    return this.request('DELETE', `/${dbName}/${docId}`, undefined, queryParams);
+  }
+
+  async bulkDocs(dbName: string, docs: CouchDocument[]): Promise<CouchBulkResponse> {
+    return this.request('POST', `/${dbName}/_bulk_docs`, { docs });
+  }
+
+  async getAllDocs(dbName: string, options: QueryOptions = {}): Promise<CouchViewResponse> {
+    const queryParams: Record<string, string> = {};
+    
+    if (options.include_docs) queryParams.include_docs = 'true';
+    if (options.descending) queryParams.descending = 'true';
+    if (options.startkey !== undefined) queryParams.startkey = JSON.stringify(options.startkey);
+    if (options.endkey !== undefined) queryParams.endkey = JSON.stringify(options.endkey);
+    if (options.limit !== undefined) queryParams.limit = options.limit.toString();
+    if (options.skip !== undefined) queryParams.skip = options.skip.toString();
+    if (options.key !== undefined) queryParams.key = JSON.stringify(options.key);
+    if (options.keys) queryParams.keys = JSON.stringify(options.keys);
+
+    return this.request('GET', `/${dbName}/_all_docs`, undefined, queryParams);
+  }
+
+  async getChanges(dbName: string, options: ChangesOptions = {}): Promise<ChangesResponse> {
+    const queryParams: Record<string, string> = {};
+    
+    if (options.include_docs) queryParams.include_docs = 'true';
+    if (options.descending) queryParams.descending = 'true';
+    if (options.since) queryParams.since = options.since;
+    if (options.limit !== undefined) queryParams.limit = options.limit.toString();
+    if (options.feed) queryParams.feed = options.feed;
+    if (options.timeout !== undefined) queryParams.timeout = options.timeout.toString();
+    if (options.heartbeat !== undefined) queryParams.heartbeat = options.heartbeat.toString();
+    if (options.filter) queryParams.filter = options.filter;
+    if (options.doc_ids) queryParams.doc_ids = JSON.stringify(options.doc_ids);
+    if (options.conflicts) queryParams.conflicts = 'true';
+    if (options.style) queryParams.style = options.style;
+
+    return this.request('GET', `/${dbName}/_changes`, undefined, queryParams);
+  }
+
+  // Design document methods
+  async getDesignDocument(dbName: string, designDocName: string): Promise<DesignDocument> {
+    return this.request('GET', `/${dbName}/_design/${designDocName}`);
+  }
+
+  async createDesignDocument(dbName: string, designDoc: DesignDocument): Promise<CouchResponse> {
+    return this.request('PUT', `/${dbName}/_design/${designDoc._id.replace('_design/', '')}`, designDoc);
+  }
+
+  async updateDesignDocument(dbName: string, designDocName: string, designDoc: DesignDocument, rev?: string): Promise<CouchResponse> {
+    const queryParams: Record<string, string> = {};
+    if (rev) queryParams.rev = rev;
+    return this.request('PUT', `/${dbName}/_design/${designDocName}`, designDoc, queryParams);
+  }
+
+  async deleteDesignDocument(dbName: string, designDocName: string, rev: string): Promise<CouchResponse> {
+    return this.request('DELETE', `/${dbName}/_design/${designDocName}`, undefined, { rev });
+  }
+
+  // View methods
+  async queryView(dbName: string, designDocName: string, viewName: string, options: ViewOptions = {}): Promise<ViewResponse> {
+    const queryParams: Record<string, string> = {};
+    
+    if (options.key !== undefined) queryParams.key = JSON.stringify(options.key);
+    if (options.keys) queryParams.keys = JSON.stringify(options.keys);
+    if (options.startkey !== undefined) queryParams.startkey = JSON.stringify(options.startkey);
+    if (options.endkey !== undefined) queryParams.endkey = JSON.stringify(options.endkey);
+    if (options.startkey_docid) queryParams.startkey_docid = options.startkey_docid;
+    if (options.endkey_docid) queryParams.endkey_docid = options.endkey_docid;
+    if (options.limit !== undefined) queryParams.limit = options.limit.toString();
+    if (options.skip !== undefined) queryParams.skip = options.skip.toString();
+    if (options.descending) queryParams.descending = 'true';
+    if (options.include_docs) queryParams.include_docs = 'true';
+    if (options.reduce !== undefined) queryParams.reduce = options.reduce.toString();
+    if (options.group) queryParams.group = 'true';
+    if (options.group_level !== undefined) queryParams.group_level = options.group_level.toString();
+    if (options.stale) queryParams.stale = options.stale;
+    if (options.update_seq) queryParams.update_seq = 'true';
+
+    return this.request('GET', `/${dbName}/_design/${designDocName}/_view/${viewName}`, undefined, queryParams);
+  }
+}
