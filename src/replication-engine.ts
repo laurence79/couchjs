@@ -182,18 +182,29 @@ export class ReplicationEngine {
 
       console.log(`Replication completed: ${result.docsRead} read, ${result.docsWritten} written, ${result.docWriteFailures} failures`);
 
-      // Update task status
-      task.status = 'completed';
+      // Update task statistics
+      task.docs_read = (task.docs_read || 0) + result.docsRead;
+      task.docs_written = (task.docs_written || 0) + result.docsWritten;
+      task.doc_write_failures = (task.doc_write_failures || 0) + result.docWriteFailures;
       task.lastCheckpoint = new Date();
 
-      // If continuous, schedule the next replication
-      if (task.continuous && task.status === 'completed') {
+      // Update the since parameter to the latest sequence from the changes feed
+      // For continuous replication, we need to track the last processed sequence
+      if (result.lastSeq) {
+        task.since = result.lastSeq;
+      }
+
+      if (task.continuous) {
+        // For continuous replication, schedule the next replication
         const timer = setTimeout(() => {
           this.performReplication(task, sessionId);
         }, task.checkpoint_interval);
         
         this.activeTasks.set(task.id, timer);
         task.status = 'running';
+      } else {
+        // For one-time replication, mark as completed
+        task.status = 'completed';
       }
     } catch (error) {
       console.error(`Replication failed: ${error}`);

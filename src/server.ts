@@ -46,6 +46,9 @@ export class CouchDBServer {
     // Active tasks endpoint
     this.app.get('/_active_tasks', this.getActiveTasks.bind(this));
     
+    // Stop replication endpoint
+    this.app.post('/_replicate/:taskId/stop', this.stopReplication.bind(this));
+    
     // Database operations
     this.app.get('/_all_dbs', this.getAllDatabases.bind(this));
     this.app.put('/:db', this.createDatabase.bind(this));
@@ -650,6 +653,33 @@ export class CouchDBServer {
         }));
 
       res.json(activeTasks);
+    } catch (error) {
+      res.status(500).json({
+        error: 'internal_server_error',
+        reason: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  }
+
+  private stopReplication(req: Request, res: Response): void {
+    try {
+      const taskId = req.params.taskId;
+      
+      if (!taskId) {
+        res.status(400).json({
+          error: 'bad_request',
+          reason: 'taskId is required'
+        });
+        return;
+      }
+
+      this.replicationEngine.stopReplication(taskId);
+      
+      res.json({
+        ok: true,
+        task_id: taskId,
+        status: 'stopped'
+      });
     } catch (error) {
       res.status(500).json({
         error: 'internal_server_error',

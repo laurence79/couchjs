@@ -7,6 +7,7 @@ export interface ReplicationStats {
   docWriteFailures: number;
   missingChecked: number;
   missingFound: number;
+  lastSeq?: string;
 }
 
 export class ReplicationCoordinator {
@@ -75,7 +76,8 @@ export class ReplicationCoordinator {
         docsWritten,
         docWriteFailures,
         missingChecked,
-        missingFound
+        missingFound,
+        lastSeq: changes.last_seq
       };
     } catch (error) {
       throw new Error(`Replication failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -137,7 +139,8 @@ export class ReplicationCoordinator {
         docsWritten,
         docWriteFailures,
         missingChecked,
-        missingFound
+        missingFound,
+        lastSeq: changes.last_seq
       };
     } catch (error) {
       throw new Error(`Batch replication failed: ${error instanceof Error ? error.message : 'Unknown error'}`);

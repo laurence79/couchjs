@@ -793,6 +793,84 @@ describe('Server Reset Endpoint', () => {
       }
     });
 
+    test('should handle continuous replication', async () => {
+      const server = new CouchDBServer(6015);
+      await server.start();
+      
+      try {
+        // Create databases
+        await fetch('http://localhost:6015/source', { method: 'PUT' });
+        await fetch('http://localhost:6015/target', { method: 'PUT' });
+        
+        // Start continuous replication
+        const replicateResponse = await fetch('http://localhost:6015/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6015/source',
+            target: 'http://localhost:6015/target',
+            continuous: true,
+            checkpoint_interval: 1000 // 1 second for testing
+          })
+        });
+        
+        expect(replicateResponse.ok).toBe(true);
+        const result = await replicateResponse.json();
+        expect(result.ok).toBe(true);
+        expect(result.session_id).toBeDefined();
+        
+        // Check that there's an active replication task
+        const activeTasksResponse = await fetch('http://localhost:6015/_active_tasks');
+        const activeTasks = await activeTasksResponse.json();
+        
+        const runningReplications = activeTasks.filter((task: any) => 
+          task.type === 'replication' && task.status === 'running'
+        );
+        expect(runningReplications.length).toBeGreaterThan(0);
+        
+        const taskId = runningReplications[0].task_id;
+        
+        // Add a document to the source
+        const docResponse = await fetch('http://localhost:6015/source/test-doc', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Continuous Test Doc', value: 42 })
+        });
+        expect(docResponse.ok).toBe(true);
+        
+        // Wait for continuous replication to pick up the change
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        // Verify the document was replicated
+        const getResponse = await fetch('http://localhost:6015/target/test-doc');
+        expect(getResponse.ok).toBe(true);
+        const replicatedDoc = await getResponse.json();
+        expect(replicatedDoc.name).toBe('Continuous Test Doc');
+        expect(replicatedDoc.value).toBe(42);
+        
+        // Stop the continuous replication
+        const stopResponse = await fetch(`http://localhost:6015/_replicate/${taskId}/stop`, {
+          method: 'POST'
+        });
+        expect(stopResponse.ok).toBe(true);
+        const stopResult = await stopResponse.json();
+        expect(stopResult.ok).toBe(true);
+        expect(stopResult.status).toBe('stopped');
+        
+        // Verify the replication task is no longer running
+        const finalActiveTasksResponse = await fetch('http://localhost:6015/_active_tasks');
+        const finalActiveTasks = await finalActiveTasksResponse.json();
+        
+        const stillRunningReplications = finalActiveTasks.filter((task: any) => 
+          task.type === 'replication' && task.status === 'running'
+        );
+        expect(stillRunningReplications.length).toBe(0);
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
     test('should support replication between two remote databases', async () => {
       // Start three separate servers
       const server1 = new CouchDBServer(6012);
