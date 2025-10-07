@@ -3,6 +3,7 @@ import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
 import { InMemoryDatabase } from './database.js';
 import { CouchDocument, CouchResponse, CouchServerInfo, DatabaseOptions, ChangesOptions, DesignDocument, ViewOptions } from './types.js';
+import { ReplicationEngine } from './replication-engine.js';
 
 export class CouchDBServer {
   private app: express.Application;
@@ -10,6 +11,7 @@ export class CouchDBServer {
   private server: any;
   private port: number;
   private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
+  private replicationEngine: ReplicationEngine = new ReplicationEngine();
 
   constructor(port: number = 5984) {
     this.port = port;
@@ -37,6 +39,12 @@ export class CouchDBServer {
     
     // Non-CouchDB utility endpoints (must come before parameterized routes)
     this.app.post('/_reset', this.resetServer.bind(this));
+    
+    // Replication endpoint
+    this.app.post('/_replicate', this.handleReplication.bind(this));
+    
+    // Active tasks endpoint
+    this.app.get('/_active_tasks', this.getActiveTasks.bind(this));
     
     // Database operations
     this.app.get('/_all_dbs', this.getAllDatabases.bind(this));
@@ -379,7 +387,17 @@ export class CouchDBServer {
     const doc: CouchDocument = req.body;
     const rev = req.query.rev as string;
 
-    const result = database.updateDocument(docId, doc, rev);
+    // Check if document exists
+    const existingDoc = database.getDocument(docId);
+    let result: CouchResponse;
+
+    if (existingDoc) {
+      // Document exists, update it
+      result = database.updateDocument(docId, doc, rev);
+    } else {
+      // Document doesn't exist, create it
+      result = database.createDocument(doc, docId);
+    }
     
     if (result.ok) {
       res.status(201).json(result);
@@ -575,6 +593,71 @@ export class CouchDBServer {
     });
   }
 
+  private async handleReplication(req: Request, res: Response): Promise<void> {
+    try {
+      const { source, target, continuous, filter, query_params, doc_ids, since, create_target, checkpoint_interval, batch_size } = req.body;
+
+      if (!source || !target) {
+        res.status(400).json({
+          error: 'bad_request',
+          reason: 'source and target are required'
+        });
+        return;
+      }
+
+      // Set up database access for replication engine
+      this.replicationEngine.setDatabaseAccess(
+        (host: string, port: number, database: string) => this.getDatabase(database) || null,
+        (host: string, port: number, database: string) => this.createDatabaseInternal(database)
+      );
+
+      // Start replication
+      const result = await this.replicationEngine.startReplication(source, target, {
+        continuous,
+        filter,
+        query_params,
+        doc_ids,
+        since,
+        create_target,
+        checkpoint_interval,
+        batch_size
+      });
+
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({
+        error: 'internal_server_error',
+        reason: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  }
+
+  private getActiveTasks(req: Request, res: Response): void {
+    try {
+      const tasks = this.replicationEngine.getTasks();
+      const activeTasks = tasks
+        .filter(task => task.status === 'running')
+        .map(task => ({
+          type: 'replication',
+          task_id: task.id,
+          source: task.source,
+          target: task.target,
+          continuous: task.continuous,
+          start_time: task.startTime.toISOString(),
+          last_checkpoint: task.lastCheckpoint?.toISOString(),
+          status: task.status,
+          error: task.error
+        }));
+
+      res.json(activeTasks);
+    } catch (error) {
+      res.status(500).json({
+        error: 'internal_server_error',
+        reason: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  }
+
   private errorHandler(err: any, req: Request, res: Response, next: NextFunction): void {
     console.error('Error:', err);
     res.status(500).json({
@@ -635,6 +718,12 @@ export class CouchDBServer {
     return this.databases.get(name);
   }
 
+  private createDatabaseInternal(name: string): InMemoryDatabase {
+    const db = new InMemoryDatabase(name);
+    this.databases.set(name, db);
+    return db;
+  }
+
   public createTestDatabase(name: string): InMemoryDatabase {
     const db = new InMemoryDatabase(name);
     this.databases.set(name, db);
@@ -647,6 +736,9 @@ export class CouchDBServer {
       database.dispose();
     }
     this.databases.clear();
+    
+    // Dispose of replication engine
+    this.replicationEngine.dispose();
   }
 
   public getDatabaseNames(): string[] {

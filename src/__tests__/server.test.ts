@@ -481,4 +481,239 @@ describe('Server Reset Endpoint', () => {
       expect(error.name).toBe('AbortError');
     }
   });
+
+  describe('Replication', () => {
+    test('should handle replication requests', async () => {
+      const server = new CouchDBServer(6001);
+      await server.start();
+      
+      // Create source and target databases
+      await fetch('http://localhost:6001/source', { method: 'PUT' });
+      await fetch('http://localhost:6001/target', { method: 'PUT' });
+      
+      // Start replication
+      const response = await fetch('http://localhost:6001/_replicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: 'http://localhost:6001/source',
+          target: 'http://localhost:6001/target',
+          continuous: false
+        })
+      });
+      
+      expect(response.ok).toBe(true);
+      const result = await response.json();
+      expect(result.ok).toBe(true);
+      expect(result.session_id).toBeDefined();
+      
+      await server.stop();
+    });
+
+    test('should actually replicate documents between databases', async () => {
+      const server = new CouchDBServer(6004);
+      await server.start();
+      
+      // Create source and target databases
+      await fetch('http://localhost:6004/source', { method: 'PUT' });
+      await fetch('http://localhost:6004/target', { method: 'PUT' });
+      
+      // Add a document to the source database
+      const createResponse = await fetch('http://localhost:6004/source/test-doc', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Test Document', value: 42 })
+      });
+      
+      if (!createResponse.ok) {
+        const errorText = await createResponse.text();
+        console.error('Document creation failed:', createResponse.status, errorText);
+      }
+      expect(createResponse.ok).toBe(true);
+      
+      // Start replication
+      const replicateResponse = await fetch('http://localhost:6004/_replicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: 'http://localhost:6004/source',
+          target: 'http://localhost:6004/target',
+          continuous: false
+        })
+      });
+      
+      expect(replicateResponse.ok).toBe(true);
+      
+      // Wait a bit for replication to complete
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+      // Check that the document was replicated to the target
+      const getResponse = await fetch('http://localhost:6004/target/test-doc');
+      expect(getResponse.ok).toBe(true);
+      const replicatedDoc = await getResponse.json();
+      expect(replicatedDoc.name).toBe('Test Document');
+      expect(replicatedDoc.value).toBe(42);
+      
+      await server.stop();
+    });
+
+    test('should reject replication requests without source and target', async () => {
+      const server = new CouchDBServer(6002);
+      await server.start();
+      
+      const response = await fetch('http://localhost:6002/_replicate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      
+      expect(response.status).toBe(400);
+      const result = await response.json();
+      expect(result.error).toBe('bad_request');
+      expect(result.reason).toContain('source and target are required');
+      
+      await server.stop();
+    });
+
+    test('should replicate between two separate server instances', async () => {
+      // Start two separate servers
+      const server1 = new CouchDBServer(6005);
+      const server2 = new CouchDBServer(6006);
+      
+      await server1.start();
+      await server2.start();
+      
+      try {
+        // Create databases on both servers
+        await fetch('http://localhost:6005/source', { method: 'PUT' });
+        await fetch('http://localhost:6006/target', { method: 'PUT' });
+        
+        // Add documents to server1's source database
+        const doc1Response = await fetch('http://localhost:6005/source/doc1', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Document 1', value: 100 })
+        });
+        expect(doc1Response.ok).toBe(true);
+        
+        const doc2Response = await fetch('http://localhost:6005/source/doc2', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Document 2', value: 200 })
+        });
+        expect(doc2Response.ok).toBe(true);
+        
+        // Start replication from server1 to server2
+        const replicateResponse = await fetch('http://localhost:6005/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6005/source',
+            target: 'http://localhost:6006/target',
+            continuous: false
+          })
+        });
+        
+        expect(replicateResponse.ok).toBe(true);
+        
+        // Wait for replication to complete by polling active tasks
+        let attempts = 0;
+        const maxAttempts = 50; // 5 seconds max
+        while (attempts < maxAttempts) {
+          const activeTasksResponse = await fetch('http://localhost:6005/_active_tasks');
+          const activeTasks = await activeTasksResponse.json();
+          
+          // Check if there are any running replication tasks
+          const runningReplications = activeTasks.filter((task: any) => 
+            task.type === 'replication' && task.status === 'running'
+          );
+          
+          if (runningReplications.length === 0) {
+            break; // No running replications, we're done
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 100));
+          attempts++;
+        }
+        
+        if (attempts >= maxAttempts) {
+          throw new Error('Replication did not complete within timeout');
+        }
+        
+        // Verify documents were replicated to server2
+        const getDoc1Response = await fetch('http://localhost:6006/target/doc1');
+        if (!getDoc1Response.ok) {
+          const errorText = await getDoc1Response.text();
+          console.error('Failed to get replicated doc1:', getDoc1Response.status, errorText);
+        }
+        expect(getDoc1Response.ok).toBe(true);
+        const replicatedDoc1 = await getDoc1Response.json();
+        expect(replicatedDoc1.name).toBe('Document 1');
+        expect(replicatedDoc1.value).toBe(100);
+        
+        const getDoc2Response = await fetch('http://localhost:6006/target/doc2');
+        expect(getDoc2Response.ok).toBe(true);
+        const replicatedDoc2 = await getDoc2Response.json();
+        expect(replicatedDoc2.name).toBe('Document 2');
+        expect(replicatedDoc2.value).toBe(200);
+        
+        // Test bidirectional replication - add a document to server2 and replicate back
+        const doc3Response = await fetch('http://localhost:6006/target/doc3', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Document 3', value: 300 })
+        });
+        expect(doc3Response.ok).toBe(true);
+        
+        // Replicate from server2 back to server1
+        const reverseReplicateResponse = await fetch('http://localhost:6006/_replicate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'http://localhost:6006/target',
+            target: 'http://localhost:6005/source',
+            continuous: false
+          })
+        });
+        
+        expect(reverseReplicateResponse.ok).toBe(true);
+        
+        // Wait for reverse replication to complete by polling active tasks
+        let reverseAttempts = 0;
+        const maxReverseAttempts = 50; // 5 seconds max
+        while (reverseAttempts < maxReverseAttempts) {
+          const activeTasksResponse = await fetch('http://localhost:6006/_active_tasks');
+          const activeTasks = await activeTasksResponse.json();
+          
+          // Check if there are any running replication tasks
+          const runningReplications = activeTasks.filter((task: any) => 
+            task.type === 'replication' && task.status === 'running'
+          );
+          
+          if (runningReplications.length === 0) {
+            break; // No running replications, we're done
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 100));
+          reverseAttempts++;
+        }
+        
+        if (reverseAttempts >= maxReverseAttempts) {
+          throw new Error('Reverse replication did not complete within timeout');
+        }
+        
+        // Verify document was replicated back to server1
+        const getDoc3Response = await fetch('http://localhost:6005/source/doc3');
+        expect(getDoc3Response.ok).toBe(true);
+        const replicatedDoc3 = await getDoc3Response.json();
+        expect(replicatedDoc3.name).toBe('Document 3');
+        expect(replicatedDoc3.value).toBe(300);
+        
+      } finally {
+        // Clean up both servers
+        await server1.stop();
+        await server2.stop();
+      }
+    });
+  });
 });

@@ -158,4 +158,29 @@ export class CouchDBClient {
 
     return this.request('GET', `/${dbName}/_design/${designDocName}/_view/${viewName}`, undefined, queryParams);
   }
+
+  /**
+   * Start replication
+   */
+  async replicate(options: {
+    source: string;
+    target: string;
+    continuous?: boolean;
+    filter?: string;
+    query_params?: Record<string, any>;
+    doc_ids?: string[];
+    since?: string;
+    create_target?: boolean;
+    checkpoint_interval?: number;
+    batch_size?: number;
+  }): Promise<any> {
+    return this.request('POST', '/_replicate', options);
+  }
+
+  /**
+   * Get active tasks
+   */
+  async getActiveTasks(): Promise<any[]> {
+    return this.request('GET', '/_active_tasks');
+  }
 }
