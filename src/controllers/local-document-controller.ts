@@ -60,10 +60,10 @@ export class LocalDocumentController {
     let result;
     if (existingDoc) {
       // Update existing document
-      result = database.updateDocument(docId, { ...doc, _id: docId }, rev);
+      result = database.updateDocument(docId, doc, rev);
     } else {
       // Create new document
-      result = database.createDocument({ ...doc, _id: docId }, docId);
+      result = database.createDocument(doc, docId);
     }
 
     if (result.ok) {

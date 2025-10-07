@@ -37,7 +37,7 @@ export class ReplicationCoordinator {
     // Create a hash of source and target URLs for the checkpoint ID
     const sourceHash = Buffer.from(source).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 8);
     const targetHash = Buffer.from(target).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 8);
-    return `replication-checkpoint-${sourceHash}-${targetHash}`;
+    return `_local/replication-checkpoint-${sourceHash}-${targetHash}`;
   }
 
   async saveCheckpoint(

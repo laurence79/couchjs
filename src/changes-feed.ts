@@ -26,6 +26,11 @@ export class ChangesFeed {
    * Record a document change
    */
   recordChange(id: string, rev: string, deleted: boolean = false, doc?: CouchDocument, updateSeq?: number): void {
+    // Skip _local documents - they should not be included in changes feed
+    if (id.startsWith('_local/')) {
+      return;
+    }
+
     const seq = updateSeq !== undefined ? updateSeq : ++this.updateSeq;
     
     const change: ChangeEvent = {
@@ -203,12 +208,6 @@ export class ChangesFeed {
     this.updateSeq = 0;
   }
 
-  /**
-   * Dispose of all resources
-   */
-  dispose(): void {
-    this.clear();
-  }
 
   private notifySubscriptions(change: ChangeEvent): void {
     for (const subscription of this.subscriptions.values()) {
@@ -245,5 +244,12 @@ export class ChangesFeed {
     }
 
     return true;
+  }
+
+  /**
+   * Dispose of all resources
+   */
+  [Symbol.dispose](): void {
+    this.clear();
   }
 }

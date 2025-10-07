@@ -558,26 +558,6 @@ export class InMemoryDatabase {
     }
   }
 
-  /**
-   * Dispose of all resources
-   */
-  dispose(): void {
-    this.viewEngine.clear();
-    this.changesFeed.dispose();
-    this.conflictResolver.dispose();
-    this.documents.clear();
-  }
-
-  /**
-   * Async disposal method that cleans up resources
-   * This implements Symbol.asyncDispose for automatic cleanup
-   */
-  async [Symbol.asyncDispose](): Promise<void> {
-    this.viewEngine.clear();
-    this.changesFeed.dispose();
-    this.conflictResolver.dispose();
-    this.documents.clear();
-  }
 
   // Attachment methods
 
@@ -774,6 +754,17 @@ export class InMemoryDatabase {
       contentType: attachment.content_type,
       length: attachment.length || Buffer.from(attachment.data, 'base64').length
     };
+  }
+
+  /**
+   * Async disposal method that cleans up resources
+   * This implements Symbol.asyncDispose for automatic cleanup
+   */
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.viewEngine.clear();
+    this.changesFeed[Symbol.dispose]();
+    this.conflictResolver[Symbol.dispose]();
+    this.documents.clear();
   }
 
 }

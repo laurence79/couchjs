@@ -161,39 +161,7 @@ export class ReplicationEngine {
   }
 
 
-  /**
-   * Clear all replication tasks
-   */
-  clear(): void {
-    // Stop all replication tasks
-    for (const taskId of this.tasks.keys()) {
-      this.stopReplication(taskId);
-    }
-    
-    // Clear all active tasks (timers)
-    for (const timer of this.activeTasks.values()) {
-      clearTimeout(timer);
-    }
-    this.activeTasks.clear();
-    
-    // Clear all tasks
-    this.tasks.clear();
-  }
 
-  /**
-   * Dispose of the replication engine
-   */
-  dispose(): void {
-    this.clear();
-  }
-
-  /**
-   * Async disposal method that clears all replication tasks
-   * This implements Symbol.asyncDispose for automatic cleanup
-   */
-  async [Symbol.asyncDispose](): Promise<void> {
-    this.clear();
-  }
 
   private async performReplication(task: ReplicationTask, sessionId: string): Promise<void> {
     await this.abortControllerManager.track(`replication_${task.id}`, async (controller: AbortController) => {
@@ -279,5 +247,25 @@ export class ReplicationEngine {
 
   private generateSessionId(): string {
     return `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  }
+
+  /**
+   * Async disposal method that clears all replication tasks
+   * This implements Symbol.asyncDispose for automatic cleanup
+   */
+  async [Symbol.asyncDispose](): Promise<void> {
+    // Stop all replication tasks
+    for (const taskId of this.tasks.keys()) {
+      this.stopReplication(taskId);
+    }
+    
+    // Clear all active tasks (timers)
+    for (const timer of this.activeTasks.values()) {
+      clearTimeout(timer);
+    }
+    this.activeTasks.clear();
+    
+    // Clear all tasks
+    this.tasks.clear();
   }
 }

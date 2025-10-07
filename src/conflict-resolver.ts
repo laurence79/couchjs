@@ -138,7 +138,7 @@ export class ConflictResolver {
   /**
    * Dispose of all resources
    */
-  dispose(): void {
+  [Symbol.dispose](): void {
     this.clear();
   }
 }

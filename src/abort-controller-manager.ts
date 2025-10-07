@@ -33,10 +33,17 @@ export class AbortControllerManager {
   }
 
   /**
+   * Get the number of active operations
+   */
+  getActiveCount(): number {
+    return this.activeOperations.size;
+  }
+
+  /**
    * Abort all active operations
    * This is called when the server is shutting down
    */
-  abortAll(): void {
+  private abortAll(): void {
     console.log(`Aborting ${this.activeOperations.size} active operations`);
     
     for (const [id, { controller }] of this.activeOperations) {
@@ -48,17 +55,10 @@ export class AbortControllerManager {
   }
 
   /**
-   * Get the number of active operations
-   */
-  getActiveCount(): number {
-    return this.activeOperations.size;
-  }
-
-  /**
    * Wait for all active operations to complete
    * This is used during server shutdown to ensure graceful cleanup
    */
-  async waitForCompletion(timeoutMs: number = 5000): Promise<void> {
+  private async waitForCompletion(timeoutMs: number = 5000): Promise<void> {
     const operations = Array.from(this.activeOperations.values());
     
     if (operations.length === 0) {

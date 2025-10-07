@@ -83,8 +83,14 @@ export class CouchDBServer {
   private setupMiddleware(): void {
     this.app.use(cors());
     
-    // Add middleware for raw binary data on attachment endpoints
-    this.app.use('/:db/:docid/:attname', express.raw({ type: '*/*' }));
+    // Add middleware for raw binary data on attachment endpoints (exclude _local routes)
+    this.app.use('/:db/:docid/:attname', (req, res, next) => {
+      // Skip _local document routes
+      if (req.params.docid === '_local') {
+        return next();
+      }
+      express.raw({ type: '*/*' })(req, res, next);
+    });
     
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
