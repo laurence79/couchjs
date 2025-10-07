@@ -25,6 +25,8 @@ This package is designed for **testing and development scenarios only**. It expl
 - **Query Support**: Basic querying with filtering and pagination
 - **Real-time Changes Feed**: Streaming updates with proper connection cleanup
 - **Design Documents & Views**: Full map/reduce with advanced query options (group, group_level, stale, update_seq, docid filtering)
+- **Replication**: Full replication support including local-to-local, local-to-remote, remote-to-local, and remote-to-remote scenarios
+- **Continuous Replication**: Configurable continuous replication with proper sequence tracking
 - **Resource Management**: Proper cleanup with `Symbol.asyncDispose`
 - **Testing Utilities**: Helper classes and utilities for test setup
 - **HTTP Client**: Built-in client for easy interaction
@@ -125,6 +127,19 @@ const recentChanges = await client.queryView('mydb', 'users', 'by_name', {
   update_seq: true,  // Include update sequence
   stale: 'ok'        // Use cached results if available
 });
+
+// Replication example
+const replicationResult = await client.replicate({
+  source: 'http://localhost:5984/mydb',
+  target: 'http://localhost:5984/backup',
+  continuous: true,
+  checkpoint_interval: 5000
+});
+console.log('Replication started:', replicationResult.session_id);
+
+// Monitor active replication tasks
+const activeTasks = await client.getActiveTasks();
+console.log('Active replications:', activeTasks);
 
 // Stop the server
 await server.stop();
@@ -228,120 +243,112 @@ if (db) {
 
 ## CouchDB API Implementation Status
 
-### ✅ **Implemented APIs**
+| Endpoint | Method | Description | Status |
+|----------|--------|-------------|--------|
+| **Server APIs** |
+| `/` | GET | Server information | ✅ |
+| `/_all_dbs` | GET | List all databases | ✅ |
+| **Database APIs** |
+| `/{db}` | PUT | Create database | ✅ |
+| `/{db}` | GET | Database information | ✅ |
+| `/{db}` | DELETE | Delete database | ✅ |
+| `/{db}` | POST | Create document | ✅ |
+| **Document APIs** |
+| `/{db}/{docid}` | GET | Get document | ✅ |
+| `/{db}/{docid}` | PUT | Create/update document | ✅ |
+| `/{db}/{docid}` | DELETE | Delete document | ✅ |
+| `/{db}/{docid}` | HEAD | Check if document exists | ❌ |
+| `/{db}/{docid}` | COPY | Copy document | ❌ |
+| **Query APIs** |
+| `/{db}/_all_docs` | GET | Get all documents | ✅ |
+| `/{db}/_bulk_docs` | POST | Bulk document operations | ✅ |
+| **Changes Feed APIs** |
+| `/{db}/_changes` | GET | Retrieve document changes | ✅ |
+| **Design Document & View APIs** |
+| `/{db}/_design/{ddoc}` | GET | Get design document | ✅ |
+| `/{db}/_design/{ddoc}` | PUT | Create/update design document | ✅ |
+| `/{db}/_design/{ddoc}` | DELETE | Delete design document | ✅ |
+| `/{db}/_design/{ddoc}/_view/{view}` | GET | Query view | ✅ |
+| **Replication APIs** |
+| `/_replicate` | POST | Trigger replication | ✅ |
+| `/_active_tasks` | GET | List active replication tasks | ✅ |
+| `/_replicate/{taskId}/stop` | POST | Stop replication task | ✅ |
+| `/_replicator` | * | Replicator database (CRUD) | ❌ |
+| `/_scheduler/jobs` | GET | Retrieve replication jobs | 🚫 |
+| `/_scheduler/docs` | GET | Retrieve replication documents | 🚫 |
+| **Local Documents** |
+| `/{db}/_local/{docid}` | GET | Get local document | ❌ |
+| `/{db}/_local/{docid}` | PUT | Create/update local document | ❌ |
+| `/{db}/_local/{docid}` | DELETE | Delete local document | ❌ |
+| **Attachments** |
+| `/{db}/{docid}/{attname}` | GET | Get attachment | 🚫 |
+| `/{db}/{docid}/{attname}` | PUT | Upload attachment | 🚫 |
+| `/{db}/{docid}/{attname}` | DELETE | Delete attachment | 🚫 |
+| **Database Maintenance** |
+| `/{db}/_compact` | POST | Compact database | ❌ |
+| `/{db}/_ensure_full_commit` | POST | Ensure full commit | ❌ |
+| **Security & Authentication** |
+| `/{db}/_security` | GET | Get security settings | 🚫 |
+| `/{db}/_security` | PUT | Update security settings | 🚫 |
+| `/_users/{userdoc}` | GET | Get user document | 🚫 |
+| `/_users/{userdoc}` | PUT | Create/update user document | 🚫 |
+| `/_users/{userdoc}` | DELETE | Delete user document | 🚫 |
+| `/_session` | GET | Get session information | 🚫 |
+| `/_session` | POST | Create session | 🚫 |
+| `/_session` | DELETE | Delete session | 🚫 |
+| **Clustering & Administration** |
+| `/_membership` | GET | Retrieve cluster membership | 🚫 |
+| `/_node/{node-name}/_config` | GET | Get configuration | 🚫 |
+| `/_node/{node-name}/_config/{section}/{key}` | PUT | Update configuration | 🚫 |
+| `/_node/{node-name}/_config/{section}/{key}` | DELETE | Delete configuration | 🚫 |
+| `/_log` | GET | Retrieve server logs | 🚫 |
+| `/_stats` | GET | Retrieve server statistics | 🚫 |
+| `/_up` | GET | Check if server is up | ❌ |
+| **Partitioned Databases** |
+| `/{db}/_partition/{partition_id}` | GET | Get partition information | 🚫 |
+| `/{db}/_partition/{partition_id}/_all_docs` | GET | Get all docs in partition | 🚫 |
+| `/{db}/_partition/{partition_id}/_design/{ddoc}/_view/{view}` | GET | Get partitioned view | 🚫 |
+| **Utility APIs (Non-CouchDB)** |
+| `/_reset` | POST | Reset server (clear all databases) | ✅ |
 
-#### Server APIs
-- `GET /` - Server information ✅
-- `GET /_all_dbs` - List all databases ✅
-
-#### Database APIs
-- `PUT /{db}` - Create database ✅
-- `GET /{db}` - Database information ✅
-- `DELETE /{db}` - Delete database ✅
-- `POST /{db}` - Create document ✅
-
-#### Document APIs
-- `GET /{db}/{docid}` - Get document ✅
-- `PUT /{db}/{docid}` - Create/update document ✅
-- `DELETE /{db}/{docid}` - Delete document ✅
-
-#### Query APIs
-- `GET /{db}/_all_docs` - Get all documents ✅
-- `POST /{db}/_bulk_docs` - Bulk document operations ✅
-
-#### Changes Feed APIs
-- `GET /{db}/_changes` - Retrieve document changes ✅
-  - **Feed Types**: `normal`, `longpoll`, `continuous`, `eventsource` ✅
-  - **Options**: `include_docs`, `since`, `limit`, `descending`, `timeout`, `heartbeat` ✅
-  - **Filtering**: `doc_ids`, `filter`, `conflicts`, `style` ✅
-
-#### Design Document & View APIs
-- `GET /{db}/_design/{ddoc}` - Get design document ✅
-- `PUT /{db}/_design/{ddoc}` - Create/update design document ✅
-- `DELETE /{db}/_design/{ddoc}` - Delete design document ✅
-- `GET /{db}/_design/{ddoc}/_view/{view}` - Query view with full CouchDB API support ✅
-  - **Query Options**: `key`, `keys`, `startkey`, `endkey`, `startkey_docid`, `endkey_docid` ✅
-  - **Pagination**: `limit`, `skip`, `descending` ✅
-  - **Aggregation**: `group`, `group_level`, `reduce` ✅
-  - **Performance**: `stale`, `update_seq` ✅
-  - **Documents**: `include_docs` ✅
-
-#### Utility APIs (Non-CouchDB)
-- `POST /_reset` - Reset server (clear all databases) ✅
-
-### 🚫 **Out of Scope (Clustering & Enterprise Features)**
-
-These APIs are explicitly **not implemented** and are out of scope for this testing-focused package:
-
-#### Clustering & Membership
-- `GET /_membership` - Retrieve cluster membership
-- `GET /_scheduler/jobs` - Retrieve replication jobs  
-- `GET /_scheduler/docs` - Retrieve replication documents
-
-#### Configuration & Administration
-- `GET /_node/{node-name}/_config` - Get configuration
-- `PUT /_node/{node-name}/_config/{section}/{key}` - Update configuration
-- `DELETE /_node/{node-name}/_config/{section}/{key}` - Delete configuration
-
-#### Advanced Design Document Features
-- Show functions, list functions, filter functions, update handlers
-- Validate document update functions
-- Rewrite rules and URL routing
-
-#### Server Administration
-- `GET /_active_tasks` - List active tasks
-- `GET /_log` - Retrieve server logs
-- `GET /_stats` - Retrieve server statistics
-
-#### Partitioned Databases
-- `GET /{db}/_partition/{partition_id}` - Get partition information
-- `GET /{db}/_partition/{partition_id}/_all_docs` - Get all docs in partition
-- `GET /{db}/_partition/{partition_id}/_design/{ddoc}/_view/{view}` - Get partitioned view
-
-### 🔮 **Future Implementation Candidates**
-
-These APIs might be implemented in future versions:
-
-#### Core Database Features
-- `POST /{db}/_compact` - Compact database
-- `POST /{db}/_ensure_full_commit` - Ensure full commit
-- `HEAD /{db}/{docid}` - Check if document exists
-- `COPY /{db}/{docid}` - Copy document
-
-#### Replication
-- `POST /_replicate` - Trigger replication
-
-
-#### Local Documents
-- `GET /{db}/_local/{docid}` - Get local document
-- `PUT /{db}/_local/{docid}` - Create/update local document
-- `DELETE /{db}/_local/{docid}` - Delete local document
-
-#### Attachments
-- `GET /{db}/{docid}/{attname}` - Get attachment
-- `PUT /{db}/{docid}/{attname}` - Upload attachment
-- `DELETE /{db}/{docid}/{attname}` - Delete attachment
-
-#### Security & Authentication
-- `GET /{db}/_security` - Get security settings
-- `PUT /{db}/_security` - Update security settings
-- `GET /_users/{userdoc}` - Get user document
-- `PUT /_users/{userdoc}` - Create/update user document
-- `DELETE /_users/{userdoc}` - Delete user document
-- `GET /_session` - Get session information
-- `POST /_session` - Create session
-- `DELETE /_session` - Delete session
-
-#### Server Health
-- `GET /_up` - Check if server is up
+### Legend
+- ✅ **Implemented** - Fully functional
+- ❌ **Not Implemented** - Future candidate
+- 🚫 **Out of Scope** - Not planned (clustering, enterprise features, etc.)
 
 ### 📊 **Implementation Summary**
 - **Total CouchDB APIs**: ~50+ endpoints
-- **Implemented**: 17 endpoints (34%) - 16 CouchDB + 1 utility
-- **Out of Scope**: 15+ endpoints (30%) - Clustering, Enterprise features, Administration, Advanced design document features
-- **Future Candidates**: 18+ endpoints (36%) - Replication, Attachments, Security, etc.
-- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, Server reset
-- **Focus**: Testing and development scenarios, including replication support
+- **Implemented**: 20 endpoints (40%) - 19 CouchDB + 1 utility
+- **Not Implemented**: 8 endpoints (16%) - Future candidates
+- **Out of Scope**: 22+ endpoints (44%) - Clustering, Enterprise features, Administration, Attachments, Security
+- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Replication**, Server reset
+- **Focus**: Testing and development scenarios with comprehensive replication support
+
+### 🔄 **Replication Features**
+
+Our replication implementation supports all major CouchDB replication scenarios:
+
+#### **Replication Types**
+- **Local-to-Local**: Same server, different databases
+- **Local-to-Remote**: Push replication to external servers
+- **Remote-to-Local**: Pull replication from external servers  
+- **Remote-to-Remote**: Cross-server replication (unique to our implementation)
+
+#### **Replication Modes**
+- **One-time**: Single replication operation
+- **Continuous**: Ongoing replication with configurable checkpoint intervals
+- **Configurable**: Batch size, checkpoint intervals, create target options
+
+#### **Replication Management**
+- **Active Monitoring**: `GET /_active_tasks` shows running replications
+- **Task Control**: `POST /_replicate/:taskId/stop` to stop continuous replications
+- **Sequence Tracking**: Proper last_seq tracking for efficient resumption
+- **Conflict Handling**: Automatic conflict detection and resolution
+
+#### **Missing Replication Features**
+- **`_replicator` Database**: Persistent replication documents (CRUD operations)
+- **Replication Checkpoints**: Stored in `_local` documents for resumption
+- **`_scheduler` Endpoints**: Advanced replication job management
 
 ## Testing
 
@@ -371,15 +378,38 @@ The test suite demonstrates all functionality and serves as comprehensive usage 
 # Build the project
 npm run build
 
-# Watch mode for development
+# Start server in development mode (with file watching)
 npm run dev
+
+# Start server in production mode
+npm start
 
 # Run tests
 npm test
-
-# Start the server
-npm start
 ```
+
+### Development vs Production
+
+- **`npm run dev`**: Starts the server with file watching - automatically restarts when source files change
+- **`npm start`**: Starts the server without file watching - suitable for production use
+- **`npm run build`**: Compiles TypeScript to JavaScript in the `dist/` directory
+
+### CLI Entry Point
+
+The package includes a CLI entry point (`src/cli.ts`) that starts a CouchDB server:
+
+```bash
+# Direct execution
+npx ts-node --esm src/cli.ts
+
+# Or with custom port
+PORT=3000 npx ts-node --esm src/cli.ts
+```
+
+The CLI provides:
+- Graceful shutdown on SIGINT/SIGTERM
+- Configurable port via `PORT` environment variable
+- Proper error handling and logging
 
 ## Type Definitions
 
