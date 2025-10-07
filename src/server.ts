@@ -233,40 +233,38 @@ export class CouchDBServer {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     
-    const heartbeat = options.heartbeat || 30000; // Default 30 seconds
-    let lastSeq = options.since || '0';
-    const timers: NodeJS.Timeout[] = [];
+    const changesFeed = database.getChangesFeed();
+    const subscription = changesFeed.subscribe({
+      ...options,
+      heartbeat: options.heartbeat || 30000,
+      timeout: options.timeout || 0 // No timeout for continuous
+    });
     
-    const connection = { req, res, timers };
+    const connection = { req, res, timers: [] };
     this.activeConnections.add(connection);
     
-    const sendHeartbeat = () => {
+    // Handle heartbeat events
+    subscription.emitter.on('heartbeat', () => {
       res.write('\n');
-    };
+    });
     
-    const checkForChanges = () => {
-      const result = database.changes({ ...options, since: lastSeq });
-      
-      if (result.results.length > 0) {
-        // Send changes
-        res.write(JSON.stringify(result) + '\n');
-        lastSeq = result.last_seq;
-      }
-      
-      // Schedule next check
-      const timer = setTimeout(checkForChanges, 100);
-      timer.unref(); // Don't keep process alive
-      timers.push(timer);
-    };
+    // Handle change events
+    subscription.emitter.on('change', (change: any) => {
+      const result = {
+        results: [change],
+        last_seq: change.seq
+      };
+      res.write(JSON.stringify(result) + '\n');
+    });
     
-    // Start heartbeat and change checking
-    const heartbeatInterval = setInterval(sendHeartbeat, heartbeat);
-    heartbeatInterval.unref(); // Don't keep process alive
-    timers.push(heartbeatInterval);
-    checkForChanges();
+    // Handle timeout events
+    subscription.emitter.on('timeout', () => {
+      res.end();
+    });
     
     // Clean up on connection close
     req.on('close', () => {
+      changesFeed.unsubscribe(subscription.id);
       this.cleanupConnection(connection);
     });
   }
@@ -279,40 +277,38 @@ export class CouchDBServer {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'Cache-Control');
     
-    const heartbeat = options.heartbeat || 30000; // Default 30 seconds
-    let lastSeq = options.since || '0';
-    const timers: NodeJS.Timeout[] = [];
+    const changesFeed = database.getChangesFeed();
+    const subscription = changesFeed.subscribe({
+      ...options,
+      heartbeat: options.heartbeat || 30000,
+      timeout: options.timeout || 0 // No timeout for eventsource
+    });
     
-    const connection = { req, res, timers };
+    const connection = { req, res, timers: [] };
     this.activeConnections.add(connection);
     
-    const sendHeartbeat = () => {
+    // Handle heartbeat events
+    subscription.emitter.on('heartbeat', () => {
       res.write('data: {"heartbeat": true}\n\n');
-    };
+    });
     
-    const checkForChanges = () => {
-      const result = database.changes({ ...options, since: lastSeq });
-      
-      if (result.results.length > 0) {
-        // Send changes as Server-Sent Events
-        res.write(`data: ${JSON.stringify(result)}\n\n`);
-        lastSeq = result.last_seq;
-      }
-      
-      // Schedule next check
-      const timer = setTimeout(checkForChanges, 100);
-      timer.unref(); // Don't keep process alive
-      timers.push(timer);
-    };
+    // Handle change events
+    subscription.emitter.on('change', (change: any) => {
+      const result = {
+        results: [change],
+        last_seq: change.seq
+      };
+      res.write(`data: ${JSON.stringify(result)}\n\n`);
+    });
     
-    // Start heartbeat and change checking
-    const heartbeatInterval = setInterval(sendHeartbeat, heartbeat);
-    heartbeatInterval.unref(); // Don't keep process alive
-    timers.push(heartbeatInterval);
-    checkForChanges();
+    // Handle timeout events
+    subscription.emitter.on('timeout', () => {
+      res.end();
+    });
     
     // Clean up on connection close
     req.on('close', () => {
+      changesFeed.unsubscribe(subscription.id);
       this.cleanupConnection(connection);
     });
   }
@@ -643,6 +639,10 @@ export class CouchDBServer {
   }
 
   public clearAllDatabases(): void {
+    // Dispose of all databases properly
+    for (const database of this.databases.values()) {
+      database.dispose();
+    }
     this.databases.clear();
   }
 
