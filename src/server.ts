@@ -19,7 +19,6 @@ export class CouchDBServer {
   private databaseManager: DatabaseManager = new DatabaseManager();
   private server: any;
   private port: number;
-  private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
   private replicationEngine!: ReplicationEngine;
   private abortControllerManager: AbortControllerManager = new AbortControllerManager();
   private startTime?: Date;
@@ -73,9 +72,7 @@ export class CouchDBServer {
     );
 
     this.changesFeedController = new ChangesFeedController(
-      this.databaseManager,
-      this.activeConnections,
-      (connection) => this.cleanupConnection(connection)
+      this.databaseManager
     );
 
     this.designDocumentController = new DesignDocumentController(this.databaseManager);
@@ -146,17 +143,6 @@ export class CouchDBServer {
     });
   }
 
-  private cleanupConnection(connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }): void {
-    // Clear all timers for this connection
-    connection.timers.forEach(timer => {
-      clearTimeout(timer);
-      clearInterval(timer);
-    });
-    connection.timers.length = 0;
-    
-    // Remove from active connections
-    this.activeConnections.delete(connection);
-  }
 
   // Utility methods for testing
   public getDatabase(name: string): InMemoryDatabase | undefined {
@@ -204,15 +190,11 @@ export class CouchDBServer {
     // Use AbortControllerManager's async disposal to abort all operations and wait for completion
     await this.abortControllerManager[Symbol.asyncDispose]();
     
-    // Clear all active connections
-    for (const connection of this.activeConnections) {
-      this.cleanupConnection(connection);
-    }
-    
-    // Dispose of replication engine and database manager
+    // Dispose of all controllers and managers
     await Promise.all([
       this.replicationEngine[Symbol.asyncDispose](),
-      this.databaseManager[Symbol.asyncDispose]()
+      this.databaseManager[Symbol.asyncDispose](),
+      this.changesFeedController[Symbol.asyncDispose]()
     ]);
     
     // Close the server

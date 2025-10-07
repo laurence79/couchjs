@@ -4,15 +4,38 @@ import { InMemoryDatabase } from '../database.js';
 import { ChangesOptions } from '../types.js';
 
 export class ChangesFeedController {
+  private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
+
   constructor(
-    private databaseManager: DatabaseManager,
-    private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }>,
-    private cleanupConnection: (connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }) => void
+    private databaseManager: DatabaseManager
   ) {}
 
   apply(app: Application): void {
     // Changes feed operations
     app.get('/:db/_changes', this.getChanges.bind(this));
+  }
+
+  private cleanupConnection(connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }): void {
+    // Clear all timers for this connection
+    connection.timers.forEach(timer => {
+      clearTimeout(timer);
+      clearInterval(timer);
+    });
+    connection.timers.length = 0;
+    
+    // Remove from active connections
+    this.activeConnections.delete(connection);
+  }
+
+  /**
+   * Async disposal method that cleans up all active connections
+   * This implements Symbol.asyncDispose for automatic cleanup
+   */
+  async [Symbol.asyncDispose](): Promise<void> {
+    // Clear all active connections
+    for (const connection of this.activeConnections) {
+      this.cleanupConnection(connection);
+    }
   }
 
   getChanges(req: Request, res: Response): void {
