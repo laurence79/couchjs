@@ -604,6 +604,9 @@ export class CouchDBServer {
       });
       this.activeConnections.clear();
 
+      // Dispose of all databases
+      this.clearAllDatabases();
+
       if (this.server) {
         this.server.close(() => {
           console.log('CouchDB server stopped');
