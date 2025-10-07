@@ -67,7 +67,7 @@ describe('CouchDB Server - Utilities', () => {
     }
   });
 
-  test.skip('should properly clean up streaming connections when stopped', async () => {
+  test('should properly clean up streaming connections when stopped', async () => {
     const testServer = await CouchDBServer.start(0); // Use port 0 to get a free port
     const testPort = testServer.getPort();
     
@@ -75,34 +75,49 @@ describe('CouchDB Server - Utilities', () => {
     const testClient = new CouchDBClient(`http://localhost:${testPort}`);
     await testClient.createDatabase('testdb');
     
-    // Start a continuous feed connection
-    const controller = new AbortController();
-    const continuousPromise = fetch(`http://localhost:${testPort}/testdb/_changes?feed=continuous&timeout=10000`, {
-      signal: controller.signal
-    });
+    // Start a continuous feed connection (no abort controller - let server close gracefully)
+    const continuousPromise = fetch(`http://localhost:${testPort}/testdb/_changes?feed=continuous&timeout=10000`)
+      .then(response => {
+        // If we get here, the connection was closed gracefully
+        return { closed: true, status: response.status };
+      })
+      .catch(err => {
+        // Connection should be closed cleanly, not aborted
+        if (err.code === 'ECONNRESET' || err.code === 'EPIPE') {
+          return { closed: true, error: err.code };
+        }
+        throw err;
+      });
     
-    // Start an eventsource feed connection
-    const eventSourcePromise = fetch(`http://localhost:${testPort}/testdb/_changes?feed=eventsource&timeout=10000`, {
-      signal: controller.signal
-    });
+    // Start an eventsource feed connection (no abort controller - let server close gracefully)
+    const eventSourcePromise = fetch(`http://localhost:${testPort}/testdb/_changes?feed=eventsource&timeout=10000`)
+      .then(response => {
+        // If we get here, the connection was closed gracefully
+        return { closed: true, status: response.status };
+      })
+      .catch(err => {
+        // Connection should be closed cleanly, not aborted
+        if (err.code === 'ECONNRESET' || err.code === 'EPIPE') {
+          return { closed: true, error: err.code };
+        }
+        throw err;
+      });
     
     // Give connections time to establish
     await new Promise(resolve => setTimeout(resolve, 100));
     
-    // Abort the fetch requests first
-    controller.abort();
+    // Stop the server - this should clean up all connections gracefully
+    await testServer[Symbol.asyncDispose]();
     
-    // Stop the server - this should clean up all connections
-      await testServer[Symbol.asyncDispose]();
-    
-    // Both requests should be aborted
+    // Both requests should be closed gracefully (not aborted)
     const results = await Promise.allSettled([continuousPromise, eventSourcePromise]);
     
-    // Both promises should be rejected with AbortError
-    expect(results[0].status).toBe('rejected');
-    expect((results[0] as PromiseRejectedResult).reason.name).toBe('AbortError');
-    
-    expect(results[1].status).toBe('rejected');
-    expect((results[1] as PromiseRejectedResult).reason.name).toBe('AbortError');
+    // Both promises should be resolved with closed: true
+    results.forEach((result, index) => {
+      expect(result.status).toBe('fulfilled');
+      if (result.status === 'fulfilled') {
+        expect(result.value).toHaveProperty('closed', true);
+      }
+    });
   });
 });

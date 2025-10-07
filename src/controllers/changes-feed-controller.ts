@@ -15,13 +15,28 @@ export class ChangesFeedController {
     app.get('/:db/_changes', this.getChanges.bind(this));
   }
 
-  private cleanupConnection(connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }): void {
+  private cleanupConnection(connection: { req: Request; res: Response; timers: NodeJS.Timeout[]; subscription?: any }): void {
     // Clear all timers for this connection
     connection.timers.forEach(timer => {
       clearTimeout(timer);
       clearInterval(timer);
     });
     connection.timers.length = 0;
+    
+    // Unsubscribe from changes feed if this connection has a subscription
+    if (connection.subscription) {
+      // Get the database to unsubscribe from changes feed
+      const dbName = connection.req.params.db;
+      const database = this.databaseManager.getDatabase(dbName);
+      if (database) {
+        database.getChangesFeed().unsubscribe(connection.subscription.id);
+      }
+    }
+    
+    // Gracefully close the response if it's still open
+    if (!connection.res.headersSent && !connection.res.destroyed) {
+      connection.res.end();
+    }
     
     // Remove from active connections
     this.activeConnections.delete(connection);
@@ -86,12 +101,20 @@ export class ChangesFeedController {
     this.activeConnections.add(connection);
     
     const checkForChanges = () => {
+      // Check if response is still writable (not closed/destroyed)
+      if (res.destroyed || res.headersSent) {
+        this.cleanupConnection(connection);
+        return;
+      }
+      
       const result = database.changes(options);
       
       // If we have changes or timeout reached, return immediately
       if (result.results.length > 0 || (Date.now() - startTime) >= timeout) {
+        if (!res.destroyed && !res.headersSent) {
+          res.json(result);
+        }
         this.cleanupConnection(connection);
-        res.json(result);
         return;
       }
       
@@ -123,31 +146,36 @@ export class ChangesFeedController {
       timeout: options.timeout || 0 // No timeout for continuous
     });
     
-    const connection = { req, res, timers: [] };
+    const connection = { req, res, timers: [], subscription };
     this.activeConnections.add(connection);
     
     // Handle heartbeat events
     subscription.emitter.on('heartbeat', () => {
-      res.write('\n');
+      if (!res.destroyed && !res.headersSent) {
+        res.write('\n');
+      }
     });
     
     // Handle change events
     subscription.emitter.on('change', (change: any) => {
-      const result = {
-        results: [change],
-        last_seq: change.seq
-      };
-      res.write(JSON.stringify(result) + '\n');
+      if (!res.destroyed && !res.headersSent) {
+        const result = {
+          results: [change],
+          last_seq: change.seq
+        };
+        res.write(JSON.stringify(result) + '\n');
+      }
     });
     
     // Handle timeout events
     subscription.emitter.on('timeout', () => {
-      res.end();
+      if (!res.destroyed && !res.headersSent) {
+        res.end();
+      }
     });
     
     // Clean up on connection close
     req.on('close', () => {
-      changesFeed.unsubscribe(subscription.id);
       this.cleanupConnection(connection);
     });
   }
@@ -167,31 +195,36 @@ export class ChangesFeedController {
       timeout: options.timeout || 0 // No timeout for eventsource
     });
     
-    const connection = { req, res, timers: [] };
+    const connection = { req, res, timers: [], subscription };
     this.activeConnections.add(connection);
     
     // Handle heartbeat events
     subscription.emitter.on('heartbeat', () => {
-      res.write('data: {"heartbeat": true}\n\n');
+      if (!res.destroyed && !res.headersSent) {
+        res.write('data: {"heartbeat": true}\n\n');
+      }
     });
     
     // Handle change events
     subscription.emitter.on('change', (change: any) => {
-      const result = {
-        results: [change],
-        last_seq: change.seq
-      };
-      res.write(`data: ${JSON.stringify(result)}\n\n`);
+      if (!res.destroyed && !res.headersSent) {
+        const result = {
+          results: [change],
+          last_seq: change.seq
+        };
+        res.write(`data: ${JSON.stringify(result)}\n\n`);
+      }
     });
     
     // Handle timeout events
     subscription.emitter.on('timeout', () => {
-      res.end();
+      if (!res.destroyed && !res.headersSent) {
+        res.end();
+      }
     });
     
     // Clean up on connection close
     req.on('close', () => {
-      changesFeed.unsubscribe(subscription.id);
       this.cleanupConnection(connection);
     });
   }
