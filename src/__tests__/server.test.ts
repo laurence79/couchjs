@@ -252,6 +252,89 @@ describe('CouchDB Server', () => {
       }
     }, 2000);
 
+    test('should support HEAD request for document', async () => {
+      const doc = { name: 'Test Document', value: 42 };
+      const createResult = await client.createDocument('testdb', doc);
+      
+      const response = await client.headDocument('testdb', createResult.id!);
+      
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain('application/json');
+      
+      // Check for ETag header
+      const etag = response.headers.get('etag');
+      expect(etag).toBeDefined();
+      expect(etag).toContain(createResult.rev);
+    });
+
+    test('should return 404 for HEAD request on non-existent document', async () => {
+      try {
+        await client.headDocument('testdb', 'non-existent-doc');
+        fail('Should have thrown an error');
+      } catch (error: any) {
+        expect(error.message).toContain('404');
+      }
+    });
+
+    test('should copy document to new ID', async () => {
+      const doc = { name: 'Original Document', value: 100 };
+      const createResult = await client.createDocument('testdb', doc);
+      
+      const copyResult = await client.copyDocument('testdb', createResult.id!, 'copied-doc');
+      
+      expect(copyResult.ok).toBe(true);
+      expect(copyResult.id).toBe('copied-doc');
+      expect(copyResult.rev).toBeDefined();
+      
+      // Verify the copied document exists and has the same content
+      const copiedDoc = await client.getDocument('testdb', 'copied-doc');
+      expect(copiedDoc.name).toBe('Original Document');
+      expect(copiedDoc.value).toBe(100);
+      expect(copiedDoc._id).toBe('copied-doc');
+    });
+
+    test('should copy document with target revision (update)', async () => {
+      // Create original document
+      const doc = { name: 'Original Document', value: 100 };
+      const createResult = await client.createDocument('testdb', doc);
+      
+      // Create target document with specific ID
+      const targetDoc = { _id: 'target-doc', name: 'Target Document', value: 200 };
+      const targetResult = await client.createDocument('testdb', targetDoc);
+      
+      // Copy original to target with revision (should update target)
+      const copyResult = await client.copyDocument('testdb', createResult.id!, 'target-doc', targetResult.rev);
+      
+      expect(copyResult.ok).toBe(true);
+      expect(copyResult.id).toBe('target-doc');
+      expect(copyResult.rev).toBeDefined();
+      expect(copyResult.rev).not.toBe(targetResult.rev); // Should be a new revision
+      
+      // Verify the target document was updated with original content
+      const updatedDoc = await client.getDocument('testdb', 'target-doc');
+      expect(updatedDoc.name).toBe('Original Document');
+      expect(updatedDoc.value).toBe(100);
+    });
+
+    test('should return 404 when copying non-existent document', async () => {
+      await expect(client.copyDocument('testdb', 'non-existent-doc', 'target-doc'))
+        .rejects.toThrow('404');
+    });
+
+    test('should return 409 when copying to existing document without revision', async () => {
+      // Create source document
+      const sourceDoc = { name: 'Source Document' };
+      const sourceResult = await client.createDocument('testdb', sourceDoc);
+      
+      // Create target document with specific ID
+      const targetDoc = { _id: 'target-doc', name: 'Target Document' };
+      await client.createDocument('testdb', targetDoc);
+      
+      // Try to copy to existing document without revision
+      await expect(client.copyDocument('testdb', sourceResult.id!, 'target-doc'))
+        .rejects.toThrow('409');
+    });
+
     test('should create and query design document', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',

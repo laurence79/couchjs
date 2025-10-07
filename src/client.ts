@@ -80,6 +80,46 @@ export class CouchDBClient {
     return this.request('DELETE', `/${dbName}/${docId}`, undefined, queryParams);
   }
 
+  async headDocument(dbName: string, docId: string, rev?: string): Promise<Response> {
+    const url = new URL(`/${dbName}/${docId}`, this.baseUrl);
+    if (rev) {
+      url.searchParams.set('rev', rev);
+    }
+
+    const response = await fetch(url.toString(), { method: 'HEAD' });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(`HTTP ${response.status}: ${error.reason || response.statusText}`);
+    }
+
+    return response;
+  }
+
+  async copyDocument(dbName: string, sourceDocId: string, targetDocId: string, targetRev?: string): Promise<CouchResponse> {
+    const url = new URL(`/${dbName}/${sourceDocId}`, this.baseUrl);
+    
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    
+    // Set the destination header
+    const destination = targetRev ? `${targetDocId}?rev=${targetRev}` : targetDocId;
+    headers['Destination'] = destination;
+
+    const response = await fetch(url.toString(), {
+      method: 'COPY',
+      headers,
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(`HTTP ${response.status}: ${error.reason || response.statusText}`);
+    }
+
+    return response.json();
+  }
+
   async bulkDocs(dbName: string, docs: CouchDocument[]): Promise<CouchBulkResponse> {
     return this.request('POST', `/${dbName}/_bulk_docs`, { docs });
   }

@@ -29,12 +29,16 @@ export class CouchDBServer {
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
     
+    // Disable Express's automatic ETag generation
+    this.app.set('etag', false);
+    
     // Add CouchDB-like headers
     this.app.use((req: Request, res: Response, next: NextFunction) => {
       res.setHeader('Server', 'CouchDB/3.2.2 (Erlang OTP/25)');
       res.setHeader('Date', new Date().toUTCString());
       next();
     });
+
   }
 
   private setupRoutes(): void {
@@ -82,9 +86,11 @@ export class CouchDBServer {
     this.app.get('/:db/_all_docs', this.getAllDocs.bind(this));
     this.app.get('/:db/_changes', this.getChanges.bind(this));
     this.app.post('/:db/_bulk_docs', this.bulkDocs.bind(this));
+    this.app.head('/:db/:docid', this.headDocument.bind(this));
     this.app.get('/:db/:docid', this.getDocument.bind(this));
     this.app.put('/:db/:docid', this.createOrUpdateDocument.bind(this));
     this.app.delete('/:db/:docid', this.deleteDocument.bind(this));
+    this.app.copy('/:db/:docid', this.copyDocument.bind(this));
     this.app.post('/:db', this.createDocument.bind(this));
     
     // Design document operations
@@ -397,6 +403,34 @@ export class CouchDBServer {
     res.json(doc);
   }
 
+  private headDocument(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const docId = req.params.docid;
+    const database = this.databases.get(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    const doc = database.getDocument(docId);
+    if (!doc) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'missing'
+      });
+      return;
+    }
+
+    // Set the same headers as GET but don't send the body
+    res.set('Content-Type', 'application/json');
+    res.set('ETag', `"${doc._rev}"`);
+    res.status(200).end();
+  }
+
   private createOrUpdateDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
@@ -456,6 +490,80 @@ export class CouchDBServer {
       const status = result.error === 'not_found' ? 404 : 
                     result.error === 'conflict' ? 409 : 500;
       res.status(status).json(result);
+    }
+  }
+
+  private copyDocument(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const sourceDocId = req.params.docid;
+    const database = this.databases.get(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Get the destination document ID from the Destination header
+    const destination = req.headers.destination as string;
+    if (!destination) {
+      res.status(400).json({
+        error: 'bad_request',
+        reason: 'Destination header is required'
+      });
+      return;
+    }
+
+    // Parse the destination to extract the target document ID
+    // Format can be: "target_doc_id" or "target_doc_id?rev=revision"
+    const [targetDocId, queryString] = destination.split('?');
+    const targetRev = queryString ? new URLSearchParams(queryString).get('rev') : undefined;
+
+    try {
+      // Get the source document
+      const sourceDoc = database.getDocument(sourceDocId);
+      if (!sourceDoc) {
+        res.status(404).json({
+          error: 'not_found',
+          reason: 'missing'
+        });
+        return;
+      }
+
+      // Create a copy of the document with the new ID
+      const copiedDoc = { ...sourceDoc };
+      delete copiedDoc._id;
+      delete copiedDoc._rev;
+
+      // If target revision is specified, it's an update operation
+      if (targetRev) {
+        const result = database.updateDocument(targetDocId, copiedDoc, targetRev);
+        if (result.ok) {
+          res.set('Location', `/${dbName}/${targetDocId}`);
+          res.status(201).json(result);
+        } else {
+          const status = result.error === 'not_found' ? 404 : 
+                        result.error === 'conflict' ? 409 : 500;
+          res.status(status).json(result);
+        }
+      } else {
+        // Create new document
+        const result = database.createDocument(copiedDoc, targetDocId);
+        if (result.ok) {
+          res.set('Location', `/${dbName}/${targetDocId}`);
+          res.status(201).json(result);
+        } else {
+          const status = result.error === 'conflict' ? 409 : 500;
+          res.status(status).json(result);
+        }
+      }
+    } catch (error: any) {
+      res.status(400).json({
+        error: 'bad_request',
+        reason: error.message
+      });
     }
   }
 

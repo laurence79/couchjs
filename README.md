@@ -79,6 +79,15 @@ const result = await client.createDocument('mydb', doc);
 const retrieved = await client.getDocument('mydb', result.id!);
 console.log(retrieved);
 
+// Check if document exists (HEAD request)
+const headResponse = await client.headDocument('mydb', result.id!);
+console.log('Document exists:', headResponse.status === 200);
+console.log('ETag:', headResponse.headers.get('etag'));
+
+// Copy document to new ID
+const copyResult = await client.copyDocument('mydb', result.id!, 'new-doc-id');
+console.log('Copied document:', copyResult);
+
 // Get changes feed
 const changes = await client.getChanges('mydb', { include_docs: true });
 console.log('Recent changes:', changes.results);
@@ -274,8 +283,8 @@ if (db) {
 | `/{db}/{docid}` | GET | Get document | ✅ |
 | `/{db}/{docid}` | PUT | Create/update document | ✅ |
 | `/{db}/{docid}` | DELETE | Delete document | ✅ |
-| `/{db}/{docid}` | HEAD | Check if document exists | ❌ |
-| `/{db}/{docid}` | COPY | Copy document | ❌ |
+| `/{db}/{docid}` | HEAD | Check if document exists | ✅ |
+| `/{db}/{docid}` | COPY | Copy document | ✅ |
 | **Query APIs** |
 | `/{db}/_all_docs` | GET | Get all documents | ✅ |
 | `/{db}/_bulk_docs` | POST | Bulk document operations | ✅ |
@@ -339,10 +348,10 @@ if (db) {
 
 ### 📊 **Implementation Summary**
 - **Total CouchDB APIs**: ~50+ endpoints
-- **Implemented**: 32 endpoints (64%) - 31 CouchDB + 1 utility
-- **Not Implemented**: 4 endpoints (8%) - Future candidates
+- **Implemented**: 34 endpoints (68%) - 33 CouchDB + 1 utility
+- **Not Implemented**: 2 endpoints (4%) - Future candidates
 - **Out of Scope**: 14+ endpoints (28%) - Clustering, Enterprise features, Administration, Attachments, Security
-- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Full Replication System**, **Local Documents**, **Protocol Compliance**, Server reset
+- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Full Replication System**, **Local Documents**, **Protocol Compliance**, **Document HEAD/COPY**, Server reset
 - **Focus**: Testing and development scenarios with comprehensive replication support
 
 ### 🔄 **Replication Features**
