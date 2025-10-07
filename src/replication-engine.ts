@@ -2,6 +2,7 @@ import { CouchDocument, ChangesResponse, ChangesOptions } from './types.js';
 import { InMemoryDatabase } from './database.js';
 import { ReplicationTarget, ReplicationTargetFactory } from './replication-target.js';
 import { ReplicationCoordinator, ReplicationStats } from './replication-coordinator.js';
+import { AbortControllerManager } from './abort-controller-manager.js';
 
 export interface ReplicationTask {
   id: string;
@@ -16,7 +17,7 @@ export interface ReplicationTask {
   create_target?: boolean;
   checkpoint_interval: number;
   batch_size: number;
-  status: 'running' | 'completed' | 'failed';
+  status: 'running' | 'completed' | 'failed' | 'cancelled';
   startTime: Date;
   lastCheckpoint?: Date;
   docs_read?: number;
@@ -51,6 +52,7 @@ export class ReplicationEngine {
   private createDatabaseFn?: (host: string, port: number, database: string) => void;
   private currentServerUuid?: string;
   private coordinator: ReplicationCoordinator = new ReplicationCoordinator();
+  private abortControllerManager?: AbortControllerManager;
 
   /**
    * Start a replication task
@@ -117,7 +119,7 @@ export class ReplicationEngine {
   stopReplication(taskId: string): void {
     const task = this.tasks.get(taskId);
     if (task) {
-      task.status = 'completed'; // Or 'cancelled'
+      task.status = 'cancelled';
       const timer = this.activeTasks.get(taskId);
       if (timer) {
         clearTimeout(timer);
@@ -154,6 +156,14 @@ export class ReplicationEngine {
   }
 
   /**
+   * Set the abort controller manager for managing fetch operations
+   */
+  setAbortControllerManager(abortControllerManager: AbortControllerManager): void {
+    this.abortControllerManager = abortControllerManager;
+    this.coordinator = new ReplicationCoordinator(abortControllerManager);
+  }
+
+  /**
    * Clear all replication tasks
    */
   clear(): void {
@@ -171,10 +181,15 @@ export class ReplicationEngine {
   }
 
   private async performReplication(task: ReplicationTask, sessionId: string): Promise<void> {
+    // Create abort controllers for individual operations using the manager
+    const { controller: replicationController, cleanup: cleanupReplication } = 
+      this.abortControllerManager?.createController(`replication_${task.id}`) || 
+      { controller: new AbortController(), cleanup: () => {} };
+    
     try {
       console.log(`Starting replication: ${task.source} -> ${task.target}`);
       
-      // Create replication targets using the factory
+      // Create replication targets using the factory (without abort controller for target creation)
       const sourceTarget = await ReplicationTargetFactory.create(task.source, this.getDatabaseFn, this.currentServerUuid);
       const targetTarget = await ReplicationTargetFactory.create(task.target, this.getDatabaseFn, this.currentServerUuid);
 
@@ -185,7 +200,8 @@ export class ReplicationEngine {
                createTarget: task.create_target,
                sessionId: task.sessionId,
                sourceUrl: task.source,
-               targetUrl: task.target
+               targetUrl: task.target,
+               abortController: replicationController
              });
 
       console.log(`Replication completed: ${result.docsRead} read, ${result.docsWritten} written, ${result.docWriteFailures} failures`);
@@ -215,10 +231,22 @@ export class ReplicationEngine {
         task.status = 'completed';
       }
     } catch (error) {
+      // Check if this is an expected abort (when server is stopping)
+      if (error instanceof Error && error.message.includes('aborted')) {
+        console.log(`Replication aborted (expected): ${error.message}`);
+        task.status = 'cancelled';
+        task.error = 'Replication cancelled';
+        // Don't throw for aborts - they're expected when server stops
+        return;
+      }
+      
       console.error(`Replication failed: ${error}`);
       task.status = 'failed';
       task.error = error instanceof Error ? error.message : 'Unknown error';
       throw error; // Re-throw the error so it can be caught by the caller
+    } finally {
+      // Clean up the abort controller
+      cleanupReplication();
     }
   }
 

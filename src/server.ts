@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { InMemoryDatabase } from './database.js';
 import { CouchDocument, CouchResponse, CouchServerInfo, DatabaseOptions, ChangesOptions, DesignDocument, ViewOptions } from './types.js';
 import { ReplicationEngine } from './replication-engine.js';
+import { AbortControllerManager } from './abort-controller-manager.js';
 
 export class CouchDBServer {
   private app: express.Application;
@@ -12,6 +13,7 @@ export class CouchDBServer {
   private port: number;
   private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
   private replicationEngine: ReplicationEngine = new ReplicationEngine();
+  private abortControllerManager: AbortControllerManager = new AbortControllerManager();
   private startTime?: Date;
   private serverUuid: string;
 
@@ -22,6 +24,9 @@ export class CouchDBServer {
     this.setupMiddleware();
     this.setupRoutes();
     this.initializeReplicatorDatabase();
+    
+    // Set up abort controller manager for replication engine
+    this.replicationEngine.setAbortControllerManager(this.abortControllerManager);
   }
 
   private setupMiddleware(): void {
@@ -1233,36 +1238,58 @@ export class CouchDBServer {
     return new Promise((resolve) => {
       this.startTime = new Date();
       this.server = this.app.listen(this.port, () => {
+        // If port was 0, get the actual assigned port
+        if (this.port === 0) {
+          this.port = this.server.address()?.port || 0;
+        }
         console.log(`CouchDB server running on port ${this.port}`);
         resolve();
       });
     });
   }
 
-  public stop(): Promise<void> {
-    return new Promise((resolve) => {
-      // Clean up all active streaming connections
-      this.activeConnections.forEach(connection => {
-        this.cleanupConnection(connection);
-        // End the response to close the connection
-        if (!connection.res.headersSent) {
-          connection.res.end();
-        }
-      });
-      this.activeConnections.clear();
+  public getPort(): number {
+    return this.port;
+  }
 
-      // Dispose of all databases
-      this.clearAllDatabases();
+  public getAbortControllerManager(): AbortControllerManager {
+    return this.abortControllerManager;
+  }
 
-      if (this.server) {
+  public async stop(): Promise<void> {
+    console.log('Stopping CouchDB server...');
+    
+    // Abort all active operations
+    this.abortControllerManager.abortAll();
+    
+    // Clean up all active streaming connections
+    this.activeConnections.forEach(connection => {
+      this.cleanupConnection(connection);
+      // End the response to close the connection
+      if (!connection.res.headersSent) {
+        connection.res.end();
+      }
+    });
+    this.activeConnections.clear();
+
+    // Stop replication engine
+    this.replicationEngine.dispose();
+
+    // Dispose of all databases
+    this.clearAllDatabases();
+
+    // Wait for all operations to complete
+    await this.abortControllerManager.waitForCompletion();
+
+    // Close the HTTP server
+    if (this.server) {
+      return new Promise((resolve) => {
         this.server.close(() => {
           console.log('CouchDB server stopped');
           resolve();
         });
-      } else {
-        resolve();
-      }
-    });
+      });
+    }
   }
 
   private cleanupConnection(connection: { req: Request; res: Response; timers: NodeJS.Timeout[] }): void {

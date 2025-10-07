@@ -15,12 +15,12 @@ export abstract class ReplicationTarget {
     this.info = info;
   }
 
-  abstract getChanges(options: ChangesOptions): Promise<ChangesResponse>;
-  abstract getDocument(docId: string): Promise<CouchDocument | null>;
-  abstract putDocument(docId: string, doc: CouchDocument): Promise<boolean>;
-  abstract deleteDocument(docId: string, rev: string): Promise<boolean>;
-  abstract createDatabase(): Promise<boolean>;
-  abstract ensureFullCommit(): Promise<boolean>;
+  abstract getChanges(options: ChangesOptions, abortController?: AbortController): Promise<ChangesResponse>;
+  abstract getDocument(docId: string, abortController?: AbortController): Promise<CouchDocument | null>;
+  abstract putDocument(docId: string, doc: CouchDocument, abortController?: AbortController): Promise<boolean>;
+  abstract deleteDocument(docId: string, rev: string, abortController?: AbortController): Promise<boolean>;
+  abstract createDatabase(abortController?: AbortController): Promise<boolean>;
+  abstract ensureFullCommit(abortController?: AbortController): Promise<boolean>;
 
   getInfo(): ReplicationTargetInfo {
     return this.info;
@@ -43,37 +43,59 @@ export class LocalReplicationTarget extends ReplicationTarget {
     this.database = database;
   }
 
-  async getChanges(options: ChangesOptions): Promise<ChangesResponse> {
+  async getChanges(options: ChangesOptions, abortController?: AbortController): Promise<ChangesResponse> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
     return this.database.changes(options);
   }
 
-  async getDocument(docId: string): Promise<CouchDocument | null> {
+  async getDocument(docId: string, abortController?: AbortController): Promise<CouchDocument | null> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
     return this.database.getDocument(docId);
   }
 
-  async putDocument(docId: string, doc: CouchDocument): Promise<boolean> {
+  async putDocument(docId: string, doc: CouchDocument, abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
     const result = this.database.replicateDocument(doc);
     return result.ok;
   }
 
-  async deleteDocument(docId: string, rev: string): Promise<boolean> {
+  async deleteDocument(docId: string, rev: string, abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
     const result = this.database.deleteDocument(docId, rev);
     return result.ok;
   }
 
-  async createDatabase(): Promise<boolean> {
+  async createDatabase(abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
     // Local database already exists
     return true;
   }
 
-  async ensureFullCommit(): Promise<boolean> {
+  async ensureFullCommit(abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
     // For local databases, all changes are already "committed" in memory
     return true;
   }
 }
 
 export class RemoteReplicationTarget extends ReplicationTarget {
-  async getChanges(options: ChangesOptions): Promise<ChangesResponse> {
+  async getChanges(options: ChangesOptions, abortController?: AbortController): Promise<ChangesResponse> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
     const params = new URLSearchParams();
     
     if (options.since !== undefined) params.append('since', options.since);
@@ -84,7 +106,7 @@ export class RemoteReplicationTarget extends ReplicationTarget {
     if (options.doc_ids !== undefined) params.append('doc_ids', JSON.stringify(options.doc_ids));
 
     const url = `${this.info.url}/_changes?${params.toString()}`;
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: abortController?.signal });
     
     if (!response.ok) {
       throw new Error(`Failed to fetch changes from ${this.info.url}: ${response.status}`);
@@ -93,9 +115,13 @@ export class RemoteReplicationTarget extends ReplicationTarget {
     return response.json();
   }
 
-  async getDocument(docId: string): Promise<CouchDocument | null> {
+  async getDocument(docId: string, abortController?: AbortController): Promise<CouchDocument | null> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
     const url = `${this.info.url}/${docId}`;
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: abortController?.signal });
     
     if (response.status === 404) {
       return null;
@@ -108,34 +134,60 @@ export class RemoteReplicationTarget extends ReplicationTarget {
     return response.json();
   }
 
-  async putDocument(docId: string, doc: CouchDocument): Promise<boolean> {
+  async putDocument(docId: string, doc: CouchDocument, abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
     const url = `${this.info.url}/${docId}`;
     const response = await fetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(doc)
+      body: JSON.stringify(doc),
+      signal: abortController?.signal
     });
     
     return response.ok;
   }
 
-  async deleteDocument(docId: string, rev: string): Promise<boolean> {
+  async deleteDocument(docId: string, rev: string, abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
     const url = `${this.info.url}/${docId}?rev=${rev}`;
-    const response = await fetch(url, { method: 'DELETE' });
+    const response = await fetch(url, { 
+      method: 'DELETE',
+      signal: abortController?.signal
+    });
     
     return response.ok;
   }
 
-  async createDatabase(): Promise<boolean> {
+  async createDatabase(abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
     const url = this.info.url;
-    const response = await fetch(url, { method: 'PUT' });
+    const response = await fetch(url, { 
+      method: 'PUT',
+      signal: abortController?.signal
+    });
     
     return response.ok;
   }
 
-  async ensureFullCommit(): Promise<boolean> {
+  async ensureFullCommit(abortController?: AbortController): Promise<boolean> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
     const url = `${this.info.url}/_ensure_full_commit`;
-    const response = await fetch(url, { method: 'POST' });
+    const response = await fetch(url, { 
+      method: 'POST',
+      signal: abortController?.signal
+    });
     
     return response.ok;
   }
@@ -145,14 +197,15 @@ export class ReplicationTargetFactory {
   static async create(
     url: string, 
     getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null,
-    currentServerUuid?: string
+    currentServerUuid?: string,
+    abortController?: AbortController
   ): Promise<ReplicationTarget> {
     const info = this.parseUrl(url);
     
     // If we have a current server UUID, check if the target URL points to the same server
     if (currentServerUuid) {
       try {
-        const targetServerUuid = await this.getServerUuid(info);
+        const targetServerUuid = await this.getServerUuid(info, abortController);
         if (targetServerUuid === currentServerUuid) {
           // This is the same server instance, create a local target
           if (getDatabaseFn) {
@@ -172,9 +225,9 @@ export class ReplicationTargetFactory {
     return new RemoteReplicationTarget(info);
   }
 
-  private static async getServerUuid(info: { host: string; port: number }): Promise<string> {
+  private static async getServerUuid(info: { host: string; port: number }, abortController?: AbortController): Promise<string> {
     const serverUrl = `http://${info.host}:${info.port}/`;
-    const response = await fetch(serverUrl);
+    const response = await fetch(serverUrl, { signal: abortController?.signal });
     
     if (!response.ok) {
       throw new Error(`Failed to fetch server info: ${response.status} ${response.statusText}`);
