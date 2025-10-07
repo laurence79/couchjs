@@ -82,6 +82,10 @@ export class CouchDBServer {
 
   private setupMiddleware(): void {
     this.app.use(cors());
+    
+    // Add middleware for raw binary data on attachment endpoints
+    this.app.use('/:db/:docid/:attname', express.raw({ type: '*/*' }));
+    
     this.app.use(express.json());
     this.app.use(express.urlencoded({ extended: true }));
     

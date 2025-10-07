@@ -9,7 +9,7 @@ This package is designed for **testing and development scenarios only**. It expl
 - **Clustering**: No multi-node support or cluster management
 - **Enterprise Features**: No advanced security, user management, or administrative APIs  
 - **Production Features**: No persistence, compaction, or production-grade optimizations
-- **File Storage**: No attachment support (documents only)
+- **File Storage**: Full attachment support (binary files, inline and standalone)
 
 **Perfect for**: Unit tests, integration tests, development environments, CI/CD pipelines
 **Not suitable for**: Production workloads, multi-user applications, data persistence
@@ -27,6 +27,7 @@ This package is designed for **testing and development scenarios only**. It expl
 - **Design Documents & Views**: Full map/reduce with advanced query options (group, group_level, stale, update_seq, docid filtering)
 - **Replication**: Full replication support including local-to-local, local-to-remote, remote-to-local, and remote-to-remote scenarios
 - **Continuous Replication**: Configurable continuous replication with proper sequence tracking
+- **Attachments**: Full attachment support including binary files, inline and standalone attachments, HTTP Range requests
 - **Resource Management**: Proper cleanup with `Symbol.asyncDispose`
 - **Testing Utilities**: Helper classes and utilities for test setup
 - **HTTP Client**: Built-in client for easy interaction
@@ -307,9 +308,10 @@ await server[Symbol.asyncDispose]();
 | `/{db}/_local/{docid}` | PUT | Create/update local document | ✅ |
 | `/{db}/_local/{docid}` | DELETE | Delete local document | ✅ |
 | **Attachments** |
-| `/{db}/{docid}/{attname}` | GET | Get attachment | 🚫 |
-| `/{db}/{docid}/{attname}` | PUT | Upload attachment | 🚫 |
-| `/{db}/{docid}/{attname}` | DELETE | Delete attachment | 🚫 |
+| `/{db}/{docid}/{attname}` | GET | Get attachment | ✅ |
+| `/{db}/{docid}/{attname}` | PUT | Upload attachment | ✅ |
+| `/{db}/{docid}/{attname}` | DELETE | Delete attachment | ✅ |
+| `/{db}/{docid}/{attname}` | HEAD | Get attachment metadata | ✅ |
 | **Database Maintenance** |
 | `/{db}/_compact` | POST | Compact database | ❌ |
 | `/{db}/_ensure_full_commit` | POST | Ensure full commit | ✅ |
@@ -344,11 +346,11 @@ await server[Symbol.asyncDispose]();
 
 ### 📊 **Implementation Summary**
 - **Total CouchDB APIs**: ~50+ endpoints
-- **Implemented**: 34 endpoints (68%) - 33 CouchDB + 1 utility
+- **Implemented**: 38 endpoints (76%) - 37 CouchDB + 1 utility
 - **Not Implemented**: 2 endpoints (4%) - Future candidates
-- **Out of Scope**: 14+ endpoints (28%) - Clustering, Enterprise features, Administration, Attachments, Security
-- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Full Replication System**, **Local Documents**, **Protocol Compliance**, **Document HEAD/COPY**, Server reset
-- **Focus**: Testing and development scenarios with comprehensive replication support
+- **Out of Scope**: 10+ endpoints (20%) - Clustering, Enterprise features, Administration, Security
+- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Full Replication System**, **Local Documents**, **Attachments**, **Protocol Compliance**, **Document HEAD/COPY**, Server reset
+- **Focus**: Testing and development scenarios with comprehensive replication and attachment support
 
 ### 🔄 **Replication Features**
 

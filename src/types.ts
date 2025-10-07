@@ -1,8 +1,17 @@
+export interface CouchAttachment {
+  content_type: string;
+  data: string; // base64 encoded data
+  digest?: string;
+  length?: number;
+  stub?: boolean;
+}
+
 export interface CouchDocument {
   _id?: string;
   _rev?: string;
   _deleted?: boolean;
   _conflicts?: string[];
+  _attachments?: Record<string, CouchAttachment>;
   [key: string]: any;
 }
 

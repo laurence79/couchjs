@@ -17,6 +17,12 @@ export class DocumentController {
     app.delete('/:db/:docid', this.deleteDocument.bind(this));
     app.copy('/:db/:docid', this.copyDocument.bind(this));
     app.post('/:db', this.createDocument.bind(this));
+
+    // Attachment operations
+    app.put('/:db/:docid/:attname', this.putAttachment.bind(this));
+    app.get('/:db/:docid/:attname', this.getAttachment.bind(this));
+    app.delete('/:db/:docid/:attname', this.deleteAttachment.bind(this));
+    app.head('/:db/:docid/:attname', this.headAttachment.bind(this));
   }
 
   getAllDocs(req: Request, res: Response): void {
@@ -284,5 +290,177 @@ export class DocumentController {
       const status = result.error === 'conflict' ? 409 : 500;
       res.status(status).json(result);
     }
+  }
+
+  // Attachment handlers
+
+  /**
+   * PUT /{db}/{docid}/{attname} - Add or update an attachment
+   */
+  putAttachment(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const docId = req.params.docid;
+    const attachmentName = req.params.attname;
+    const database = this.databaseManager.getDatabase(dbName);
+
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Get the revision from query params or If-Match header
+    const rev = req.query.rev as string || req.get('If-Match');
+    
+    // Get content type from header
+    const contentType = req.get('Content-Type') || 'application/octet-stream';
+    
+    // Get the raw body as Buffer
+    const data = Buffer.from(req.body);
+
+    const result = database.addAttachment(docId, attachmentName, data, contentType, rev);
+    
+    if (result.ok) {
+      res.status(201).json(result);
+    } else {
+      const status = result.error === 'not_found' ? 404 : 
+                    result.error === 'conflict' ? 409 : 500;
+      res.status(status).json(result);
+    }
+  }
+
+  /**
+   * GET /{db}/{docid}/{attname} - Get an attachment
+   */
+  getAttachment(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const docId = req.params.docid;
+    const attachmentName = req.params.attname;
+    const database = this.databaseManager.getDatabase(dbName);
+
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    const attachment = database.getAttachment(docId, attachmentName);
+    
+    if (!attachment) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'missing'
+      });
+      return;
+    }
+
+    // Handle Range requests
+    const rangeHeader = req.get('Range');
+    if (rangeHeader) {
+      const range = this.parseRangeHeader(rangeHeader, attachment.length);
+      if (range) {
+        const partialData = attachment.data.slice(range.start, range.end + 1);
+        res.status(206)
+           .set({
+             'Content-Range': `bytes ${range.start}-${range.end}/${attachment.length}`,
+             'Accept-Ranges': 'bytes',
+             'Content-Length': (range.end - range.start + 1).toString(),
+             'Content-Type': attachment.contentType
+           })
+           .send(partialData);
+        return;
+      }
+    }
+
+    // Send full attachment
+    res.set({
+      'Content-Type': attachment.contentType,
+      'Content-Length': attachment.length.toString(),
+      'Accept-Ranges': 'bytes'
+    }).send(attachment.data);
+  }
+
+  /**
+   * DELETE /{db}/{docid}/{attname} - Delete an attachment
+   */
+  deleteAttachment(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const docId = req.params.docid;
+    const attachmentName = req.params.attname;
+    const database = this.databaseManager.getDatabase(dbName);
+
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Get the revision from query params or If-Match header
+    const rev = req.query.rev as string || req.get('If-Match');
+
+    const result = database.deleteAttachment(docId, attachmentName, rev);
+    
+    if (result.ok) {
+      res.status(200).json(result);
+    } else {
+      const status = result.error === 'not_found' ? 404 : 
+                    result.error === 'conflict' ? 409 : 500;
+      res.status(status).json(result);
+    }
+  }
+
+  /**
+   * HEAD /{db}/{docid}/{attname} - Get attachment metadata
+   */
+  headAttachment(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const docId = req.params.docid;
+    const attachmentName = req.params.attname;
+    const database = this.databaseManager.getDatabase(dbName);
+
+    if (!database) {
+      res.status(404).end();
+      return;
+    }
+
+    const attachmentInfo = database.getAttachmentInfo(docId, attachmentName);
+    
+    if (!attachmentInfo) {
+      res.status(404).end();
+      return;
+    }
+
+    res.set({
+      'Content-Type': attachmentInfo.contentType,
+      'Content-Length': attachmentInfo.length.toString(),
+      'Accept-Ranges': 'bytes'
+    }).end();
+  }
+
+  /**
+   * Parse HTTP Range header
+   */
+  private parseRangeHeader(rangeHeader: string, contentLength: number): { start: number; end: number } | null {
+    // Parse "bytes=start-end" format
+    const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
+    if (!match) {
+      return null;
+    }
+
+    const start = parseInt(match[1], 10);
+    const end = match[2] ? parseInt(match[2], 10) : contentLength - 1;
+
+    // Validate range
+    if (start < 0 || end >= contentLength || start > end) {
+      return null;
+    }
+
+    return { start, end };
   }
 }

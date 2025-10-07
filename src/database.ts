@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { CouchDocument, CouchResponse, CouchBulkResponse, CouchViewResponse, CouchDatabaseInfo, QueryOptions, ChangeEvent, ChangesResponse, ChangesOptions, DesignDocument, ViewResponse, ViewOptions } from './types.js';
+import { CouchDocument, CouchResponse, CouchBulkResponse, CouchViewResponse, CouchDatabaseInfo, QueryOptions, ChangeEvent, ChangesResponse, ChangesOptions, DesignDocument, ViewResponse, ViewOptions, CouchAttachment } from './types.js';
 import { ViewEngine } from './view-engine.js';
 import { ChangesFeed } from './changes-feed.js';
 import { ConflictResolver } from './conflict-resolver.js';
@@ -52,6 +52,9 @@ export class InMemoryDatabase {
         _id: id,
         _rev: this.generateRev()
       };
+
+      // Process inline attachments
+      this.processInlineAttachments(newDoc);
 
       this.documents.set(id, newDoc);
       this.updateSeq++;
@@ -124,6 +127,9 @@ export class InMemoryDatabase {
         _id: id,
         _rev: this.generateRev()
       };
+
+      // Process inline attachments
+      this.processInlineAttachments(updatedDoc);
 
       this.documents.set(id, updatedDoc);
       this.updateSeq++;
@@ -560,6 +566,214 @@ export class InMemoryDatabase {
     this.changesFeed.dispose();
     this.conflictResolver.dispose();
     this.documents.clear();
+  }
+
+  /**
+   * Async disposal method that cleans up resources
+   * This implements Symbol.asyncDispose for automatic cleanup
+   */
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.viewEngine.clear();
+    this.changesFeed.dispose();
+    this.conflictResolver.dispose();
+    this.documents.clear();
+  }
+
+  // Attachment methods
+
+  /**
+   * Process inline attachments from the _attachments field
+   */
+  private processInlineAttachments(doc: CouchDocument): void {
+    if (!doc._attachments) {
+      return;
+    }
+
+    // Process each attachment in the _attachments field
+    for (const [attachmentName, attachment] of Object.entries(doc._attachments)) {
+      if (attachment.data && !attachment.stub) {
+        // Calculate length if not provided
+        if (!attachment.length) {
+          try {
+            const data = Buffer.from(attachment.data, 'base64');
+            attachment.length = data.length;
+          } catch (error) {
+            // Invalid base64 data, skip this attachment
+            console.warn(`Invalid base64 data for attachment ${attachmentName}`);
+            continue;
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Add or update an attachment to a document
+   */
+  addAttachment(docId: string, attachmentName: string, data: Buffer, contentType: string, rev?: string): CouchResponse {
+    try {
+      const existingDoc = this.documents.get(docId);
+      if (!existingDoc) {
+        return {
+          ok: false,
+          error: 'not_found',
+          reason: 'missing'
+        };
+      }
+
+      // Check revision if provided
+      if (rev && existingDoc._rev !== rev) {
+        return {
+          ok: false,
+          error: 'conflict',
+          reason: 'Document update conflict'
+        };
+      }
+
+      // Create base64 encoded data
+      const base64Data = data.toString('base64');
+      
+      // Initialize _attachments if it doesn't exist
+      if (!existingDoc._attachments) {
+        existingDoc._attachments = {};
+      }
+
+      // Add the attachment
+      existingDoc._attachments[attachmentName] = {
+        content_type: contentType,
+        data: base64Data,
+        length: data.length
+      };
+
+      // Update the document revision
+      const updatedDoc: CouchDocument = {
+        ...existingDoc,
+        _rev: this.generateRev()
+      };
+
+      this.documents.set(docId, updatedDoc);
+      this.updateSeq++;
+
+      // Update view indexes
+      this.viewEngine.updateDocument(updatedDoc, this.updateSeq);
+
+      // Record the change
+      this.changesFeed.recordChange(docId, updatedDoc._rev!, false, updatedDoc, this.updateSeq);
+
+      return {
+        ok: true,
+        id: updatedDoc._id,
+        rev: updatedDoc._rev
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: 'internal_server_error',
+        reason: 'Database error'
+      };
+    }
+  }
+
+  /**
+   * Get an attachment from a document
+   */
+  getAttachment(docId: string, attachmentName: string): { data: Buffer; contentType: string; length: number } | null {
+    const doc = this.documents.get(docId);
+    if (!doc || !doc._attachments || !doc._attachments[attachmentName]) {
+      return null;
+    }
+
+    const attachment = doc._attachments[attachmentName];
+    return {
+      data: Buffer.from(attachment.data, 'base64'),
+      contentType: attachment.content_type,
+      length: attachment.length || Buffer.from(attachment.data, 'base64').length
+    };
+  }
+
+  /**
+   * Delete an attachment from a document
+   */
+  deleteAttachment(docId: string, attachmentName: string, rev?: string): CouchResponse {
+    try {
+      const existingDoc = this.documents.get(docId);
+      if (!existingDoc) {
+        return {
+          ok: false,
+          error: 'not_found',
+          reason: 'missing'
+        };
+      }
+
+      // Check revision if provided
+      if (rev && existingDoc._rev !== rev) {
+        return {
+          ok: false,
+          error: 'conflict',
+          reason: 'Document update conflict'
+        };
+      }
+
+      // Check if attachment exists
+      if (!existingDoc._attachments || !existingDoc._attachments[attachmentName]) {
+        return {
+          ok: false,
+          error: 'not_found',
+          reason: 'Attachment not found'
+        };
+      }
+
+      // Remove the attachment
+      delete existingDoc._attachments[attachmentName];
+
+      // If no attachments left, remove the _attachments field
+      if (Object.keys(existingDoc._attachments).length === 0) {
+        delete existingDoc._attachments;
+      }
+
+      // Update the document revision
+      const updatedDoc: CouchDocument = {
+        ...existingDoc,
+        _rev: this.generateRev()
+      };
+
+      this.documents.set(docId, updatedDoc);
+      this.updateSeq++;
+
+      // Update view indexes
+      this.viewEngine.updateDocument(updatedDoc, this.updateSeq);
+
+      // Record the change
+      this.changesFeed.recordChange(docId, updatedDoc._rev!, false, updatedDoc, this.updateSeq);
+
+      return {
+        ok: true,
+        id: updatedDoc._id,
+        rev: updatedDoc._rev
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: 'internal_server_error',
+        reason: 'Database error'
+      };
+    }
+  }
+
+  /**
+   * Get attachment metadata from a document
+   */
+  getAttachmentInfo(docId: string, attachmentName: string): { contentType: string; length: number } | null {
+    const doc = this.documents.get(docId);
+    if (!doc || !doc._attachments || !doc._attachments[attachmentName]) {
+      return null;
+    }
+
+    const attachment = doc._attachments[attachmentName];
+    return {
+      contentType: attachment.content_type,
+      length: attachment.length || Buffer.from(attachment.data, 'base64').length
+    };
   }
 
 }
