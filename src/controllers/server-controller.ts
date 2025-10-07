@@ -1,0 +1,41 @@
+import { Request, Response, Application } from 'express';
+import { CouchServerInfo } from '../types.js';
+
+export class ServerController {
+  constructor(
+    private databases: Map<string, any>,
+    private serverUuid: string,
+    private clearAllDatabases: () => void
+  ) {}
+
+  apply(app: Application): void {
+    // Server info
+    app.get('/', this.getServerInfo.bind(this));
+    
+    // Non-CouchDB utility endpoints (must come before parameterized routes)
+    app.post('/_reset', this.resetServer.bind(this));
+  }
+
+  getServerInfo(req: Request, res: Response): void {
+    const info: CouchServerInfo = {
+      couchdb: 'Welcome',
+      version: '3.2.2',
+      git_sha: 'c298091a4',
+      uuid: this.serverUuid,
+      features: ['access-ready', 'partitioned', 'pluggable-storage-engines', 'reshard', 'scheduler'],
+      vendor: {
+        name: 'The Apache Software Foundation'
+      }
+    };
+    res.json(info);
+  }
+
+  resetServer(req: Request, res: Response): void {
+    this.clearAllDatabases();
+    res.json({ 
+      ok: true, 
+      message: 'Server reset successfully',
+      timestamp: new Date().toISOString()
+    });
+  }
+}
