@@ -35,6 +35,7 @@ async function main() {
 }
 
 // Only run main if this file is executed directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+// For CommonJS compatibility, we'll use a different approach
+if (typeof require !== 'undefined' && require.main === module) {
   main().catch(console.error);
 }

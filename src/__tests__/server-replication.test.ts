@@ -11,7 +11,7 @@ async function createTestServer(): Promise<{ server: CouchDBServer; port: number
 
 // Helper function to create multiple servers with free ports
 async function createTestServers(count: number): Promise<Array<{ server: CouchDBServer; port: number }>> {
-  const servers = [];
+  const servers: Array<{ server: CouchDBServer; port: number }> = [];
   for (let i = 0; i < count; i++) {
     servers.push(await createTestServer());
   }

@@ -130,31 +130,31 @@ export class ReplicationCoordinator {
       
       // Ensure target database exists if requested
       if (createTarget) {
-        const { controller: createDbController, cleanup: cleanupCreateDb } = 
-          this.abortControllerManager?.createController(`createDatabase_${sessionId}`) || 
-          { controller: options.abortController, cleanup: () => {} };
-        
-        try {
-          await target.createDatabase(createDbController);
-        } finally {
-          cleanupCreateDb();
+        if (this.abortControllerManager) {
+          await this.abortControllerManager.track(`createDatabase_${sessionId}`, async (controller) => {
+            return await target.createDatabase(controller);
+          });
+        } else {
+          await target.createDatabase(options.abortController);
         }
       }
 
       // Try to load existing checkpoint
       let since = options.since || '0';
-      const { controller: getCheckpointController, cleanup: cleanupGetCheckpoint } = 
-        this.abortControllerManager?.createController(`getCheckpoint_${sessionId}`) || 
-        { controller: options.abortController, cleanup: () => {} };
-      
-      try {
-        const checkpoint = await this.getCheckpoint(target, sourceUrl, targetUrl, getCheckpointController);
+      if (this.abortControllerManager) {
+        const checkpoint = await this.abortControllerManager.track(`getCheckpoint_${sessionId}`, async (controller) => {
+          return await this.getCheckpoint(target, sourceUrl, targetUrl, controller);
+        });
         if (checkpoint && !options.since) {
           since = checkpoint.source_last_seq;
           console.log(`Resuming replication from checkpoint: ${since}`);
         }
-      } finally {
-        cleanupGetCheckpoint();
+      } else {
+        const checkpoint = await this.getCheckpoint(target, sourceUrl, targetUrl, options.abortController);
+        if (checkpoint && !options.since) {
+          since = checkpoint.source_last_seq;
+          console.log(`Resuming replication from checkpoint: ${since}`);
+        }
       }
 
       // Check if operation is aborted before getting changes
@@ -163,19 +163,22 @@ export class ReplicationCoordinator {
       }
       
       // Get changes from source with individual abort controller
-      const { controller: getChangesController, cleanup: cleanupGetChanges } = 
-        this.abortControllerManager?.createController(`getChanges_${sessionId}`) || 
-        { controller: options.abortController, cleanup: () => {} };
-      
       let changes: ChangesResponse;
-      try {
+      if (this.abortControllerManager) {
+        changes = await this.abortControllerManager.track(`getChanges_${sessionId}`, async (controller) => {
+          return await source.getChanges({
+            since,
+            limit: batchSize,
+            include_docs: true
+          }, controller);
+        });
+      } else {
         changes = await source.getChanges({
           since,
           limit: batchSize,
           include_docs: true
-        }, getChangesController);
-        
-        cleanupGetChanges();
+        }, options.abortController);
+      }
 
         // Process each change
         for (const change of changes.results) {
@@ -184,35 +187,35 @@ export class ReplicationCoordinator {
           try {
             if (change.deleted) {
               // Handle document deletion with individual abort controller
-              const { controller: deleteController, cleanup: cleanupDelete } = 
-                this.abortControllerManager?.createController(`delete_${change.id}`) || 
-                { controller: options.abortController, cleanup: () => {} };
+              let success: boolean;
+              if (this.abortControllerManager) {
+                success = await this.abortControllerManager.track(`delete_${change.id}`, async (controller) => {
+                  return await target.deleteDocument(change.id, change.changes[0].rev, controller);
+                });
+              } else {
+                success = await target.deleteDocument(change.id, change.changes[0].rev, options.abortController);
+              }
               
-              try {
-                const success = await target.deleteDocument(change.id, change.changes[0].rev, deleteController);
-                if (success) {
-                  docsWritten++;
-                } else {
-                  docWriteFailures++;
-                }
-              } finally {
-                cleanupDelete();
+              if (success) {
+                docsWritten++;
+              } else {
+                docWriteFailures++;
               }
             } else if (change.doc) {
               // Handle document creation/update with individual abort controller
-              const { controller: putController, cleanup: cleanupPut } = 
-                this.abortControllerManager?.createController(`put_${change.id}`) || 
-                { controller: options.abortController, cleanup: () => {} };
+              let success: boolean;
+              if (this.abortControllerManager) {
+                success = await this.abortControllerManager.track(`put_${change.id}`, async (controller) => {
+                  return await target.putDocument(change.id, change.doc!, controller);
+                });
+              } else {
+                success = await target.putDocument(change.id, change.doc!, options.abortController);
+              }
               
-              try {
-                const success = await target.putDocument(change.id, change.doc, putController);
-                if (success) {
-                  docsWritten++;
-                } else {
-                  docWriteFailures++;
-                }
-              } finally {
-                cleanupPut();
+              if (success) {
+                docsWritten++;
+              } else {
+                docWriteFailures++;
               }
             }
           } catch (error) {
@@ -220,10 +223,6 @@ export class ReplicationCoordinator {
             console.error(`Failed to replicate document ${change.id}:`, error);
           }
         }
-      } catch (error) {
-        cleanupGetChanges();
-        throw error;
-      }
 
       const stats: ReplicationStats = {
         docsRead,
@@ -235,30 +234,32 @@ export class ReplicationCoordinator {
       };
 
       // Ensure all changes are committed (for protocol compliance)
-      const { controller: ensureCommitController, cleanup: cleanupEnsureCommit } = 
-        this.abortControllerManager?.createController(`ensureFullCommit_${sessionId}`) || 
-        { controller: options.abortController, cleanup: () => {} };
-      
-      try {
+      if (this.abortControllerManager) {
+        await this.abortControllerManager.track(`ensureFullCommit_${sessionId}`, async (controller) => {
+          try {
+            return await target.ensureFullCommit(controller);
+          } catch (error) {
+            // Log but don't fail replication if ensureFullCommit fails
+            console.warn('ensureFullCommit failed (non-fatal):', error);
+            return true; // Return success even if it fails
+          }
+        });
+      } else {
         try {
-          await target.ensureFullCommit(ensureCommitController);
+          await target.ensureFullCommit(options.abortController);
         } catch (error) {
           // Log but don't fail replication if ensureFullCommit fails
           console.warn('ensureFullCommit failed (non-fatal):', error);
         }
-      } finally {
-        cleanupEnsureCommit();
       }
 
       // Save checkpoint with individual abort controller
-      const { controller: saveCheckpointController, cleanup: cleanupSaveCheckpoint } = 
-        this.abortControllerManager?.createController(`saveCheckpoint_${sessionId}`) || 
-        { controller: options.abortController, cleanup: () => {} };
-      
-      try {
-        await this.saveCheckpoint(target, sourceUrl, targetUrl, sessionId, stats, startTime, new Date(), saveCheckpointController);
-      } finally {
-        cleanupSaveCheckpoint();
+      if (this.abortControllerManager) {
+        await this.abortControllerManager.track(`saveCheckpoint_${sessionId}`, async (controller) => {
+          return await this.saveCheckpoint(target, sourceUrl, targetUrl, sessionId, stats, startTime, new Date(), controller);
+        });
+      } else {
+        await this.saveCheckpoint(target, sourceUrl, targetUrl, sessionId, stats, startTime, new Date(), options.abortController);
       }
 
       return stats;

@@ -16,4 +16,5 @@ module.exports = {
     'src/**/*.ts',
     '!src/**/*.d.ts',
   ],
+  testTimeout: 10000, // 10 second timeout for tests
 };

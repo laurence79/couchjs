@@ -167,9 +167,18 @@ export class ReplicationEngine {
    * Clear all replication tasks
    */
   clear(): void {
+    // Stop all replication tasks
     for (const taskId of this.tasks.keys()) {
       this.stopReplication(taskId);
     }
+    
+    // Clear all active tasks (timers)
+    for (const timer of this.activeTasks.values()) {
+      clearTimeout(timer);
+    }
+    this.activeTasks.clear();
+    
+    // Clear all tasks
     this.tasks.clear();
   }
 
@@ -181,11 +190,16 @@ export class ReplicationEngine {
   }
 
   private async performReplication(task: ReplicationTask, sessionId: string): Promise<void> {
-    // Create abort controllers for individual operations using the manager
-    const { controller: replicationController, cleanup: cleanupReplication } = 
-      this.abortControllerManager?.createController(`replication_${task.id}`) || 
-      { controller: new AbortController(), cleanup: () => {} };
-    
+    if (this.abortControllerManager) {
+      await this.abortControllerManager.track(`replication_${task.id}`, async (controller) => {
+        return await this.performReplicationInternal(task, sessionId, controller);
+      });
+    } else {
+      await this.performReplicationInternal(task, sessionId, new AbortController());
+    }
+  }
+
+  private async performReplicationInternal(task: ReplicationTask, sessionId: string, abortController: AbortController): Promise<void> {
     try {
       console.log(`Starting replication: ${task.source} -> ${task.target}`);
       
@@ -201,7 +215,7 @@ export class ReplicationEngine {
                sessionId: task.sessionId,
                sourceUrl: task.source,
                targetUrl: task.target,
-               abortController: replicationController
+               abortController: abortController
              });
 
       console.log(`Replication completed: ${result.docsRead} read, ${result.docsWritten} written, ${result.docWriteFailures} failures`);
@@ -221,8 +235,14 @@ export class ReplicationEngine {
       if (task.continuous) {
         // For continuous replication, schedule the next replication
         const timer = setTimeout(() => {
-          this.performReplication(task, sessionId);
+          // Check if the task is still active before starting a new replication cycle
+          if (this.tasks.has(task.id) && task.status === 'running') {
+            this.performReplication(task, sessionId);
+          }
         }, task.checkpoint_interval);
+        
+        // Don't keep the process alive if this is the only timer
+        timer.unref();
         
         this.activeTasks.set(task.id, timer);
         task.status = 'running';
@@ -236,6 +256,14 @@ export class ReplicationEngine {
         console.log(`Replication aborted (expected): ${error.message}`);
         task.status = 'cancelled';
         task.error = 'Replication cancelled';
+        
+        // Clear any pending timer for continuous replication
+        const timer = this.activeTasks.get(task.id);
+        if (timer) {
+          clearTimeout(timer);
+          this.activeTasks.delete(task.id);
+        }
+        
         // Don't throw for aborts - they're expected when server stops
         return;
       }
@@ -244,9 +272,6 @@ export class ReplicationEngine {
       task.status = 'failed';
       task.error = error instanceof Error ? error.message : 'Unknown error';
       throw error; // Re-throw the error so it can be caught by the caller
-    } finally {
-      // Clean up the abort controller
-      cleanupReplication();
     }
   }
 

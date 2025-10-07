@@ -7,42 +7,29 @@ export class AbortControllerManager {
   private operationCounter: number = 0;
 
   /**
-   * Register an operation with its promise
+   * Track an operation with automatic abort controller management
    * @param operationName - Human-readable name for the operation (for debugging)
-   * @param promise - The promise that represents the operation
-   * @returns Object with controller and cleanup function
+   * @param operation - Function that takes an abort controller and returns a promise
+   * @returns Promise that resolves to the operation result
    */
-  registerOperation(operationName: string, promise: Promise<any>): { controller: AbortController; cleanup: () => void } {
+  async track<T>(operationName: string, operation: (abortController: AbortController) => Promise<T>): Promise<T> {
     const id = `${operationName}_${++this.operationCounter}_${Date.now()}`;
     const controller = new AbortController();
     
+    // Create the operation promise
+    const promise = operation(controller);
+    
+    // Track the operation
     this.activeOperations.set(id, { controller, promise });
     
-    const cleanup = () => {
+    try {
+      // Wait for the operation to complete
+      const result = await promise;
+      return result;
+    } finally {
+      // Clean up the operation
       this.activeOperations.delete(id);
-    };
-    
-    return { controller, cleanup };
-  }
-
-  /**
-   * Create a new abort controller for an operation (legacy method for backward compatibility)
-   * @param operationName - Human-readable name for the operation (for debugging)
-   * @returns Object with controller and cleanup function
-   */
-  createController(operationName: string): { controller: AbortController; cleanup: () => void } {
-    const id = `${operationName}_${++this.operationCounter}_${Date.now()}`;
-    const controller = new AbortController();
-    
-    // Create a dummy promise that resolves immediately
-    const promise = Promise.resolve();
-    this.activeOperations.set(id, { controller, promise });
-    
-    const cleanup = () => {
-      this.activeOperations.delete(id);
-    };
-    
-    return { controller, cleanup };
+    }
   }
 
   /**
@@ -82,11 +69,15 @@ export class AbortControllerManager {
     
     try {
       // Wait for all operations to complete with a timeout
+      const timeoutPromise = new Promise((_, reject) => {
+        const timeout = setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs);
+        // Don't keep the process alive if this is the only timer
+        timeout.unref();
+      });
+      
       await Promise.race([
         Promise.allSettled(operations.map(op => op.promise)),
-        new Promise((_, reject) => 
-          setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs)
-        )
+        timeoutPromise
       ]);
     } catch (error) {
       console.warn(`Warning: Operations did not complete within ${timeoutMs}ms timeout`);

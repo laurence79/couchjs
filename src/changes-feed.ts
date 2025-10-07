@@ -129,6 +129,8 @@ export class ChangesFeed {
       subscription.heartbeat = setInterval(() => {
         emitter.emit('heartbeat');
       }, options.heartbeat);
+      // Don't keep the process alive if this is the only timer
+      subscription.heartbeat.unref();
     }
 
     // Set up timeout if specified
@@ -137,6 +139,8 @@ export class ChangesFeed {
         this.unsubscribe(subscriptionId);
         emitter.emit('timeout');
       }, options.timeout);
+      // Don't keep the process alive if this is the only timer
+      subscription.timeout.unref();
     }
 
     this.subscriptions.set(subscriptionId, subscription);
