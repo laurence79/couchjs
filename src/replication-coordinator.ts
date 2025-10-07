@@ -177,8 +177,11 @@ export class ReplicationCoordinator {
               }
             } else if (change.doc) {
               // Handle document creation/update with individual abort controller
+              console.log(`REPLICATION COORDINATOR: About to put document ${change.id}`, change.doc);
               const success: boolean = await this.abortControllerManager.track(`put_${change.id}`, async (controller) => {
-                return await target.putDocument(change.id, change.doc!, controller);
+                const result = await target.putDocument(change.id, change.doc!, controller);
+                console.log(`REPLICATION COORDINATOR: putDocument result for ${change.id}:`, result);
+                return result;
               });
               
               if (success) {

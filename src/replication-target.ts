@@ -139,15 +139,22 @@ export class RemoteReplicationTarget extends ReplicationTarget {
       throw new Error('Operation aborted');
     }
     
-    const url = `${this.info.url}/${docId}`;
+    // Use _bulk_docs with new_edits=false for proper conflict handling during replication
+    const url = `${this.info.url}/_bulk_docs?new_edits=false`;
     const response = await fetch(url, {
-      method: 'PUT',
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(doc),
+      body: JSON.stringify({ docs: [doc] }),
       signal: abortController?.signal
     });
-    
-    return response.ok;
+
+    if (!response.ok) {
+      throw new Error(`Failed to put document ${docId} to ${this.info.url}: ${response.status}`);
+    }
+
+    const result = await response.json();
+    // Check if the bulk operation succeeded
+    return result.results && result.results.length > 0 && !result.results[0].error;
   }
 
   async deleteDocument(docId: string, rev: string, abortController?: AbortController): Promise<boolean> {

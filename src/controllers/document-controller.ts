@@ -66,13 +66,17 @@ export class DocumentController {
       return;
     }
 
-    const result = database.bulkDocs(docs);
+    // Check for new_edits parameter (defaults to true for backward compatibility)
+    const newEdits = req.query.new_edits !== 'false';
+
+    const result = database.bulkDocs(docs, newEdits);
     res.json(result);
   }
 
   getDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
+    const includeConflicts = req.query.conflicts === 'true';
     const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
@@ -83,7 +87,7 @@ export class DocumentController {
       return;
     }
 
-    const doc = database.getDocument(docId);
+    const doc = database.getDocument(docId, includeConflicts);
     if (!doc) {
       res.status(404).json({
         error: 'not_found',

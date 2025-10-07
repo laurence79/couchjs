@@ -198,11 +198,11 @@ export class InMemoryDatabase {
     }
   }
 
-  bulkDocs(docs: CouchDocument[]): CouchBulkResponse {
+  bulkDocs(docs: CouchDocument[], newEdits: boolean = true): CouchBulkResponse {
     const results = docs.map(doc => {
       if (doc._id) {
         const existingDoc = this.documents.get(doc._id);
-        if (existingDoc && !doc._rev) {
+        if (existingDoc && !doc._rev && newEdits) {
           return {
             id: doc._id,
             error: 'conflict',
@@ -211,9 +211,12 @@ export class InMemoryDatabase {
         }
       }
 
-      const result = doc._id && this.documents.has(doc._id) 
-        ? this.updateDocument(doc._id, doc, doc._rev)
-        : this.createDocument(doc, doc._id);
+      // Use replicateDocument for replication (new_edits=false) to handle conflicts properly
+      const result = newEdits 
+        ? (doc._id && this.documents.has(doc._id) 
+            ? this.updateDocument(doc._id, doc, doc._rev)
+            : this.createDocument(doc, doc._id))
+        : this.replicateDocument(doc);
 
       if (result.ok) {
         return {
@@ -431,6 +434,7 @@ export class InMemoryDatabase {
       const id = doc._id!;
       const rev = doc._rev!;
       const existingDoc = this.documents.get(id);
+      
       
       if (!existingDoc) {
         // Document doesn't exist, create it
