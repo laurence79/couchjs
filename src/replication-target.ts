@@ -1,0 +1,163 @@
+import { CouchDocument, ChangesResponse, ChangesOptions } from './types.js';
+import { InMemoryDatabase } from './database.js';
+
+export interface ReplicationTargetInfo {
+  url: string;
+  host: string;
+  port: number;
+  database: string;
+}
+
+export abstract class ReplicationTarget {
+  protected info: ReplicationTargetInfo;
+
+  constructor(info: ReplicationTargetInfo) {
+    this.info = info;
+  }
+
+  abstract getChanges(options: ChangesOptions): Promise<ChangesResponse>;
+  abstract getDocument(docId: string): Promise<CouchDocument | null>;
+  abstract putDocument(docId: string, doc: CouchDocument): Promise<boolean>;
+  abstract deleteDocument(docId: string, rev: string): Promise<boolean>;
+  abstract createDatabase(): Promise<boolean>;
+
+  getInfo(): ReplicationTargetInfo {
+    return this.info;
+  }
+
+  isLocal(): boolean {
+    return this instanceof LocalReplicationTarget;
+  }
+
+  isRemote(): boolean {
+    return this instanceof RemoteReplicationTarget;
+  }
+}
+
+export class LocalReplicationTarget extends ReplicationTarget {
+  private database: InMemoryDatabase;
+
+  constructor(info: ReplicationTargetInfo, database: InMemoryDatabase) {
+    super(info);
+    this.database = database;
+  }
+
+  async getChanges(options: ChangesOptions): Promise<ChangesResponse> {
+    return this.database.changes(options);
+  }
+
+  async getDocument(docId: string): Promise<CouchDocument | null> {
+    return this.database.getDocument(docId);
+  }
+
+  async putDocument(docId: string, doc: CouchDocument): Promise<boolean> {
+    const result = this.database.replicateDocument(doc);
+    return result.ok;
+  }
+
+  async deleteDocument(docId: string, rev: string): Promise<boolean> {
+    const result = this.database.deleteDocument(docId, rev);
+    return result.ok;
+  }
+
+  async createDatabase(): Promise<boolean> {
+    // Local database already exists
+    return true;
+  }
+}
+
+export class RemoteReplicationTarget extends ReplicationTarget {
+  async getChanges(options: ChangesOptions): Promise<ChangesResponse> {
+    const params = new URLSearchParams();
+    
+    if (options.since !== undefined) params.append('since', options.since);
+    if (options.limit !== undefined) params.append('limit', options.limit.toString());
+    if (options.include_docs !== undefined) params.append('include_docs', options.include_docs.toString());
+    if (options.descending !== undefined) params.append('descending', options.descending.toString());
+    if (options.conflicts !== undefined) params.append('conflicts', options.conflicts.toString());
+    if (options.doc_ids !== undefined) params.append('doc_ids', JSON.stringify(options.doc_ids));
+
+    const url = `${this.info.url}/_changes?${params.toString()}`;
+    const response = await fetch(url);
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch changes from ${this.info.url}: ${response.status}`);
+    }
+    
+    return response.json();
+  }
+
+  async getDocument(docId: string): Promise<CouchDocument | null> {
+    const url = `${this.info.url}/${docId}`;
+    const response = await fetch(url);
+    
+    if (response.status === 404) {
+      return null;
+    }
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch document ${docId} from ${this.info.url}: ${response.status}`);
+    }
+    
+    return response.json();
+  }
+
+  async putDocument(docId: string, doc: CouchDocument): Promise<boolean> {
+    const url = `${this.info.url}/${docId}`;
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(doc)
+    });
+    
+    return response.ok;
+  }
+
+  async deleteDocument(docId: string, rev: string): Promise<boolean> {
+    const url = `${this.info.url}/${docId}?rev=${rev}`;
+    const response = await fetch(url, { method: 'DELETE' });
+    
+    return response.ok;
+  }
+
+  async createDatabase(): Promise<boolean> {
+    const url = this.info.url;
+    const response = await fetch(url, { method: 'PUT' });
+    
+    return response.ok;
+  }
+}
+
+export class ReplicationTargetFactory {
+  static create(
+    url: string, 
+    getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null
+  ): ReplicationTarget {
+    const info = this.parseUrl(url);
+    
+    // Check if this is a local database
+    if (getDatabaseFn && (info.host === 'localhost' || info.host === '127.0.0.1')) {
+      const database = getDatabaseFn(info.host, info.port, info.database);
+      if (database) {
+        return new LocalReplicationTarget(info, database);
+      }
+    }
+    
+    // Default to remote target
+    return new RemoteReplicationTarget(info);
+  }
+
+  private static parseUrl(url: string): ReplicationTargetInfo {
+    try {
+      const urlObj = new URL(url);
+      return {
+        url,
+        host: urlObj.hostname,
+        port: parseInt(urlObj.port) || 5984,
+        database: urlObj.pathname.substring(1) // Remove leading slash
+      };
+    } catch (error) {
+      throw new Error(`Invalid database URL: ${url}`);
+    }
+  }
+}

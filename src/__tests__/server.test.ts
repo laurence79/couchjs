@@ -793,7 +793,7 @@ describe('Server Reset Endpoint', () => {
       }
     });
 
-    test('should reject replication between two remote databases', async () => {
+    test('should support replication between two remote databases', async () => {
       // Start three separate servers
       const server1 = new CouchDBServer(6012);
       const server2 = new CouchDBServer(6013);
@@ -808,7 +808,15 @@ describe('Server Reset Endpoint', () => {
         await fetch('http://localhost:6013/remote1', { method: 'PUT' });
         await fetch('http://localhost:6014/remote2', { method: 'PUT' });
         
-        // Try to replicate from server2 to server3 using server1
+        // Add documents to server2's remote1 database
+        const doc1Response = await fetch('http://localhost:6013/remote1/doc1', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Remote to Remote Doc', value: 700 })
+        });
+        expect(doc1Response.ok).toBe(true);
+        
+        // Replicate from server2 to server3 using server1
         const replicateResponse = await fetch('http://localhost:6012/_replicate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -819,11 +827,38 @@ describe('Server Reset Endpoint', () => {
           })
         });
         
-        // This should fail because we don't support remote-to-remote replication
-        expect(replicateResponse.ok).toBe(false);
-        const error = await replicateResponse.json();
-        expect(error.error).toBe('internal_server_error');
-        expect(error.reason).toContain('Replication between two remote databases is not supported');
+        // This should now succeed with remote-to-remote replication
+        expect(replicateResponse.ok).toBe(true);
+        
+        // Wait for replication to complete by polling active tasks
+        let attempts = 0;
+        const maxAttempts = 50;
+        while (attempts < maxAttempts) {
+          const activeTasksResponse = await fetch('http://localhost:6012/_active_tasks');
+          const activeTasks = await activeTasksResponse.json();
+          
+          const runningReplications = activeTasks.filter((task: any) => 
+            task.type === 'replication' && task.status === 'running'
+          );
+          
+          if (runningReplications.length === 0) {
+            break;
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, 100));
+          attempts++;
+        }
+        
+        if (attempts >= maxAttempts) {
+          throw new Error('Remote to remote replication did not complete within timeout');
+        }
+        
+        // Verify document was replicated to server3
+        const getDoc1Response = await fetch('http://localhost:6014/remote2/doc1');
+        expect(getDoc1Response.ok).toBe(true);
+        const replicatedDoc1 = await getDoc1Response.json();
+        expect(replicatedDoc1.name).toBe('Remote to Remote Doc');
+        expect(replicatedDoc1.value).toBe(700);
         
       } finally {
         await server1.stop();
