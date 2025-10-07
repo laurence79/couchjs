@@ -871,6 +871,322 @@ describe('Server Reset Endpoint', () => {
       }
     });
 
+    test('should support _replicator database CRUD operations', async () => {
+      const server = new CouchDBServer(6016);
+      await server.start();
+      
+      try {
+        // Test GET /_replicator (should return empty list initially)
+        const getResponse = await fetch('http://localhost:6016/_replicator');
+        expect(getResponse.ok).toBe(true);
+        const replicatorDocs = await getResponse.json();
+        expect(replicatorDocs.total_rows).toBe(0);
+        expect(replicatorDocs.rows).toEqual([]);
+        
+        // Create databases for replication
+        await fetch('http://localhost:6016/source', { method: 'PUT' });
+        await fetch('http://localhost:6016/target', { method: 'PUT' });
+        
+        // Test POST /_replicator (create replicator document)
+        const replicatorDoc = {
+          source: 'http://localhost:6016/source',
+          target: 'http://localhost:6016/target',
+          continuous: true,
+          checkpoint_interval: 5000
+        };
+        
+        const createResponse = await fetch('http://localhost:6016/_replicator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(replicatorDoc)
+        });
+        
+        expect(createResponse.ok).toBe(true);
+        const createResult = await createResponse.json();
+        expect(createResult.ok).toBe(true);
+        expect(createResult.id).toBeDefined();
+        
+        const docId = createResult.id;
+        
+        // Test GET /_replicator/:docid (get specific document)
+        const getDocResponse = await fetch(`http://localhost:6016/_replicator/${docId}`);
+        expect(getDocResponse.ok).toBe(true);
+        const retrievedDoc = await getDocResponse.json();
+        expect(retrievedDoc.source).toBe(replicatorDoc.source);
+        expect(retrievedDoc.target).toBe(replicatorDoc.target);
+        expect(retrievedDoc.continuous).toBe(true);
+        
+        // Test PUT /_replicator/:docid (update document)
+        const updatedDoc = {
+          ...retrievedDoc,
+          checkpoint_interval: 10000
+        };
+        
+        const updateResponse = await fetch(`http://localhost:6016/_replicator/${docId}?rev=${retrievedDoc._rev}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedDoc)
+        });
+        
+        expect(updateResponse.ok).toBe(true);
+        const updateResult = await updateResponse.json();
+        expect(updateResult.ok).toBe(true);
+        
+        // Test cancellation by setting cancel: true
+        const cancelResponse = await fetch(`http://localhost:6016/_replicator/${docId}?rev=${updateResult.rev}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cancel: true })
+        });
+        
+        expect(cancelResponse.ok).toBe(true);
+        const cancelResult = await cancelResponse.json();
+        
+        // Test DELETE /_replicator/:docid (use the updated revision from cancel)
+        const deleteResponse = await fetch(`http://localhost:6016/_replicator/${docId}?rev=${cancelResult.rev}`, {
+          method: 'DELETE'
+        });
+        
+        if (!deleteResponse.ok) {
+          const errorText = await deleteResponse.text();
+          console.log('Delete error:', deleteResponse.status, errorText);
+        }
+        
+        expect(deleteResponse.ok).toBe(true);
+        const deleteResult = await deleteResponse.json();
+        expect(deleteResult.ok).toBe(true);
+        
+        // Verify document is deleted
+        const getDeletedResponse = await fetch(`http://localhost:6016/_replicator/${docId}`);
+        expect(getDeletedResponse.status).toBe(404);
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
+    test('should support scheduler endpoints', async () => {
+      const server = new CouchDBServer(6018);
+      await server.start();
+      
+      try {
+        // Test GET /_scheduler/jobs (should return empty initially)
+        const jobsResponse = await fetch('http://localhost:6018/_scheduler/jobs');
+        expect(jobsResponse.ok).toBe(true);
+        const jobs = await jobsResponse.json();
+        expect(jobs.total_rows).toBe(0);
+        expect(jobs.jobs).toEqual([]);
+        
+        // Test GET /_scheduler/docs (should return empty initially)
+        const docsResponse = await fetch('http://localhost:6018/_scheduler/docs');
+        expect(docsResponse.ok).toBe(true);
+        const docs = await docsResponse.json();
+        expect(docs.total_rows).toBe(0);
+        expect(docs.docs).toEqual([]);
+        
+        // Create databases for replication
+        await fetch('http://localhost:6018/source', { method: 'PUT' });
+        await fetch('http://localhost:6018/target', { method: 'PUT' });
+        
+        // Create a replicator document to test scheduler integration
+        const replicatorDoc = {
+          source: 'http://localhost:6018/source',
+          target: 'http://localhost:6018/target',
+          continuous: false
+        };
+        
+        const createResponse = await fetch('http://localhost:6018/_replicator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(replicatorDoc)
+        });
+        
+        expect(createResponse.ok).toBe(true);
+        const createResult = await createResponse.json();
+        const docId = createResult.id;
+        
+        // Wait a bit for replication to complete
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        // Test GET /_scheduler/jobs (should now show the job)
+        const jobsResponse2 = await fetch('http://localhost:6018/_scheduler/jobs');
+        expect(jobsResponse2.ok).toBe(true);
+        const jobs2 = await jobsResponse2.json();
+        expect(jobs2.total_rows).toBeGreaterThan(0);
+        expect(jobs2.jobs[0]).toMatchObject({
+          database: '_replicator',
+          doc_id: docId,
+          source: replicatorDoc.source,
+          target: replicatorDoc.target,
+          continuous: false
+        });
+        expect(jobs2.jobs[0].id).toBeDefined();
+        
+        // Test GET /_scheduler/docs (should show the document)
+        const docsResponse2 = await fetch('http://localhost:6018/_scheduler/docs');
+        expect(docsResponse2.ok).toBe(true);
+        const docs2 = await docsResponse2.json();
+        expect(docs2.total_rows).toBeGreaterThan(0);
+        expect(docs2.docs[0]).toMatchObject({
+          database: '_replicator',
+          doc_id: docId,
+          source: replicatorDoc.source,
+          target: replicatorDoc.target,
+          continuous: false
+        });
+        expect(docs2.docs[0].id).toBeDefined();
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
+    test('should support local document CRUD operations', async () => {
+      const server = new CouchDBServer(6019);
+      await server.start();
+      
+      try {
+        // Create a database
+        await fetch('http://localhost:6019/testdb', { method: 'PUT' });
+        
+        // Test GET /{db}/_local/{docid} (should return 404 initially)
+        const getResponse = await fetch('http://localhost:6019/testdb/_local/mydoc');
+        expect(getResponse.status).toBe(404);
+        
+        // Test PUT /{db}/_local/{docid} (create local document)
+        const localDoc = {
+          type: 'config',
+          value: 'test-value',
+          created: new Date().toISOString()
+        };
+        
+        const createResponse = await fetch('http://localhost:6019/testdb/_local/mydoc', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(localDoc)
+        });
+        
+        expect(createResponse.ok).toBe(true);
+        const createResult = await createResponse.json();
+        expect(createResult.ok).toBe(true);
+        expect(createResult.id).toBe('_local/mydoc');
+        
+        // Test GET /{db}/_local/{docid} (should now return the document)
+        const getResponse2 = await fetch('http://localhost:6019/testdb/_local/mydoc');
+        expect(getResponse2.ok).toBe(true);
+        const retrievedDoc = await getResponse2.json();
+        expect(retrievedDoc._id).toBe('_local/mydoc');
+        expect(retrievedDoc.type).toBe('config');
+        expect(retrievedDoc.value).toBe('test-value');
+        
+        // Test PUT /{db}/_local/{docid} (update local document)
+        const updatedDoc = {
+          ...retrievedDoc,
+          value: 'updated-value'
+        };
+        
+        const updateResponse = await fetch(`http://localhost:6019/testdb/_local/mydoc?rev=${retrievedDoc._rev}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedDoc)
+        });
+        
+        expect(updateResponse.ok).toBe(true);
+        const updateResult = await updateResponse.json();
+        expect(updateResult.ok).toBe(true);
+        
+        // Test DELETE /{db}/_local/{docid}
+        const deleteResponse = await fetch(`http://localhost:6019/testdb/_local/mydoc?rev=${updateResult.rev}`, {
+          method: 'DELETE'
+        });
+        
+        expect(deleteResponse.ok).toBe(true);
+        const deleteResult = await deleteResponse.json();
+        expect(deleteResult.ok).toBe(true);
+        
+        // Verify document is deleted
+        const getDeletedResponse = await fetch('http://localhost:6019/testdb/_local/mydoc');
+        expect(getDeletedResponse.status).toBe(404);
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
+    test('should support _ensure_full_commit endpoint', async () => {
+      const server = new CouchDBServer(6020);
+      await server.start();
+      
+      try {
+        // Create a database
+        await fetch('http://localhost:6020/testdb', { method: 'PUT' });
+        
+        // Test POST /{db}/_ensure_full_commit
+        const response = await fetch('http://localhost:6020/testdb/_ensure_full_commit', {
+          method: 'POST'
+        });
+        
+        expect(response.ok).toBe(true);
+        const result = await response.json();
+        expect(result.ok).toBe(true);
+        expect(result.instance_start_time).toBeDefined();
+        
+        // Test with non-existent database
+        const errorResponse = await fetch('http://localhost:6020/nonexistent/_ensure_full_commit', {
+          method: 'POST'
+        });
+        
+        expect(errorResponse.status).toBe(404);
+        const error = await errorResponse.json();
+        expect(error.error).toBe('not_found');
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
+    test('should validate replicator document fields', async () => {
+      const server = new CouchDBServer(6017);
+      await server.start();
+      
+      try {
+        // Test missing source field
+        const invalidDoc1 = {
+          target: 'http://localhost:6017/target'
+        };
+        
+        const response1 = await fetch('http://localhost:6017/_replicator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(invalidDoc1)
+        });
+        
+        expect(response1.status).toBe(400);
+        const error1 = await response1.json();
+        expect(error1.error).toBe('bad_request');
+        expect(error1.reason).toContain('source and target are required');
+        
+        // Test missing target field
+        const invalidDoc2 = {
+          source: 'http://localhost:6017/source'
+        };
+        
+        const response2 = await fetch('http://localhost:6017/_replicator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(invalidDoc2)
+        });
+        
+        expect(response2.status).toBe(400);
+        const error2 = await response2.json();
+        expect(error2.error).toBe('bad_request');
+        expect(error2.reason).toContain('source and target are required');
+        
+      } finally {
+        await server.stop();
+      }
+    });
+
     test('should support replication between two remote databases', async () => {
       // Start three separate servers
       const server1 = new CouchDBServer(6012);

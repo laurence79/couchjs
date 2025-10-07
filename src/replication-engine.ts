@@ -5,6 +5,7 @@ import { ReplicationCoordinator, ReplicationStats } from './replication-coordina
 
 export interface ReplicationTask {
   id: string;
+  sessionId: string;
   source: string;
   target: string;
   continuous: boolean;
@@ -48,6 +49,7 @@ export class ReplicationEngine {
   private taskCounter: number = 0;
   private getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null;
   private createDatabaseFn?: (host: string, port: number, database: string) => void;
+  private currentPort?: number;
   private coordinator: ReplicationCoordinator = new ReplicationCoordinator();
 
   /**
@@ -72,6 +74,7 @@ export class ReplicationEngine {
 
     const task: ReplicationTask = {
       id: taskId,
+      sessionId: sessionId,
       source,
       target,
       continuous: options.continuous || false,
@@ -142,10 +145,12 @@ export class ReplicationEngine {
    */
   setDatabaseAccess(
     getDatabaseFn: (host: string, port: number, database: string) => InMemoryDatabase | null,
-    createDatabaseFn: (host: string, port: number, database: string) => void
+    createDatabaseFn: (host: string, port: number, database: string) => void,
+    currentPort?: number
   ): void {
     this.getDatabaseFn = getDatabaseFn;
     this.createDatabaseFn = createDatabaseFn;
+    this.currentPort = currentPort;
   }
 
   /**
@@ -170,15 +175,18 @@ export class ReplicationEngine {
       console.log(`Starting replication: ${task.source} -> ${task.target}`);
       
       // Create replication targets using the factory
-      const sourceTarget = ReplicationTargetFactory.create(task.source, this.getDatabaseFn);
-      const targetTarget = ReplicationTargetFactory.create(task.target, this.getDatabaseFn);
+      const sourceTarget = ReplicationTargetFactory.create(task.source, this.getDatabaseFn, this.currentPort);
+      const targetTarget = ReplicationTargetFactory.create(task.target, this.getDatabaseFn, this.currentPort);
 
       // Perform the actual replication using the coordinator
-      const result = await this.coordinator.replicate(sourceTarget, targetTarget, {
-        since: task.since,
-        batchSize: task.batch_size,
-        createTarget: task.create_target
-      });
+             const result = await this.coordinator.replicate(sourceTarget, targetTarget, {
+               since: task.since,
+               batchSize: task.batch_size,
+               createTarget: task.create_target,
+               sessionId: task.sessionId,
+               sourceUrl: task.source,
+               targetUrl: task.target
+             });
 
       console.log(`Replication completed: ${result.docsRead} read, ${result.docsWritten} written, ${result.docWriteFailures} failures`);
 

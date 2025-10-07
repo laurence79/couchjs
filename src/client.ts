@@ -183,4 +183,83 @@ export class CouchDBClient {
   async getActiveTasks(): Promise<any[]> {
     return this.request('GET', '/_active_tasks');
   }
+
+  /**
+   * Get all replicator documents
+   */
+  async getReplicatorDocs(): Promise<any> {
+    return this.request('GET', '/_replicator');
+  }
+
+  /**
+   * Create a replicator document
+   */
+  async createReplicatorDoc(doc: any): Promise<any> {
+    return this.request('POST', '/_replicator', doc);
+  }
+
+  /**
+   * Get a specific replicator document
+   */
+  async getReplicatorDoc(docId: string): Promise<any> {
+    return this.request('GET', `/_replicator/${docId}`);
+  }
+
+  /**
+   * Update a replicator document
+   */
+  async updateReplicatorDoc(docId: string, doc: any, rev?: string): Promise<any> {
+    const params = rev ? `?rev=${rev}` : '';
+    return this.request('PUT', `/_replicator/${docId}${params}`, doc);
+  }
+
+  /**
+   * Delete a replicator document
+   */
+  async deleteReplicatorDoc(docId: string, rev: string): Promise<any> {
+    return this.request('DELETE', `/_replicator/${docId}?rev=${rev}`);
+  }
+
+  /**
+   * Cancel a replication by updating the document with cancel: true
+   */
+  async cancelReplication(docId: string, rev: string): Promise<any> {
+    return this.updateReplicatorDoc(docId, { cancel: true }, rev);
+  }
+
+  /**
+   * Get scheduler jobs
+   */
+  async getSchedulerJobs(): Promise<any> {
+    return this.request('GET', '/_scheduler/jobs');
+  }
+
+  /**
+   * Get scheduler docs
+   */
+  async getSchedulerDocs(): Promise<any> {
+    return this.request('GET', '/_scheduler/docs');
+  }
+
+  /**
+   * Get a local document
+   */
+  async getLocalDocument(dbName: string, docId: string): Promise<any> {
+    return this.request('GET', `/${dbName}/_local/${docId}`);
+  }
+
+  /**
+   * Create or update a local document
+   */
+  async createOrUpdateLocalDocument(dbName: string, docId: string, doc: any, rev?: string): Promise<any> {
+    const params = rev ? `?rev=${rev}` : '';
+    return this.request('PUT', `/${dbName}/_local/${docId}${params}`, doc);
+  }
+
+  /**
+   * Delete a local document
+   */
+  async deleteLocalDocument(dbName: string, docId: string, rev: string): Promise<any> {
+    return this.request('DELETE', `/${dbName}/_local/${docId}?rev=${rev}`);
+  }
 }

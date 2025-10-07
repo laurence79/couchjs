@@ -20,6 +20,7 @@ export abstract class ReplicationTarget {
   abstract putDocument(docId: string, doc: CouchDocument): Promise<boolean>;
   abstract deleteDocument(docId: string, rev: string): Promise<boolean>;
   abstract createDatabase(): Promise<boolean>;
+  abstract ensureFullCommit(): Promise<boolean>;
 
   getInfo(): ReplicationTargetInfo {
     return this.info;
@@ -62,6 +63,11 @@ export class LocalReplicationTarget extends ReplicationTarget {
 
   async createDatabase(): Promise<boolean> {
     // Local database already exists
+    return true;
+  }
+
+  async ensureFullCommit(): Promise<boolean> {
+    // For local databases, all changes are already "committed" in memory
     return true;
   }
 }
@@ -126,17 +132,25 @@ export class RemoteReplicationTarget extends ReplicationTarget {
     
     return response.ok;
   }
+
+  async ensureFullCommit(): Promise<boolean> {
+    const url = `${this.info.url}/_ensure_full_commit`;
+    const response = await fetch(url, { method: 'POST' });
+    
+    return response.ok;
+  }
 }
 
 export class ReplicationTargetFactory {
   static create(
     url: string, 
-    getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null
+    getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null,
+    currentPort?: number
   ): ReplicationTarget {
     const info = this.parseUrl(url);
     
-    // Check if this is a local database
-    if (getDatabaseFn && (info.host === 'localhost' || info.host === '127.0.0.1')) {
+    // Check if this is a local database on the same port
+    if (getDatabaseFn && currentPort && (info.host === 'localhost' || info.host === '127.0.0.1') && info.port === currentPort) {
       const database = getDatabaseFn(info.host, info.port, info.database);
       if (database) {
         return new LocalReplicationTarget(info, database);

@@ -222,6 +222,23 @@ await client.bulkDocs(dbName: string, docs: CouchDocument[]);
 
 // Query operations
 await client.getAllDocs(dbName: string, options?: QueryOptions);
+
+// Replication operations
+await client.replicate(options: ReplicationOptions);
+await client.getActiveTasks();
+await client.getReplicatorDocs();
+await client.createReplicatorDoc(doc: any);
+await client.getReplicatorDoc(docId: string);
+await client.updateReplicatorDoc(docId: string, doc: any, rev?: string);
+await client.deleteReplicatorDoc(docId: string, rev: string);
+await client.cancelReplication(docId: string, rev: string);
+await client.getSchedulerJobs();
+await client.getSchedulerDocs();
+
+// Local document operations
+await client.getLocalDocument(dbName: string, docId: string);
+await client.createOrUpdateLocalDocument(dbName: string, docId: string, doc: any, rev?: string);
+await client.deleteLocalDocument(dbName: string, docId: string, rev: string);
 ```
 
 ### InMemoryDatabase
@@ -273,20 +290,24 @@ if (db) {
 | `/_replicate` | POST | Trigger replication | ✅ |
 | `/_active_tasks` | GET | List active replication tasks | ✅ |
 | `/_replicate/{taskId}/stop` | POST | Stop replication task | ✅ |
-| `/_replicator` | * | Replicator database (CRUD) | ❌ |
-| `/_scheduler/jobs` | GET | Retrieve replication jobs | 🚫 |
-| `/_scheduler/docs` | GET | Retrieve replication documents | 🚫 |
+| `/_replicator` | GET | List replicator documents | ✅ |
+| `/_replicator` | POST | Create replicator document | ✅ |
+| `/_replicator/{docid}` | GET | Get replicator document | ✅ |
+| `/_replicator/{docid}` | PUT | Update replicator document | ✅ |
+| `/_replicator/{docid}` | DELETE | Delete replicator document | ✅ |
+| `/_scheduler/jobs` | GET | Retrieve replication jobs | ✅ |
+| `/_scheduler/docs` | GET | Retrieve replication documents | ✅ |
 | **Local Documents** |
-| `/{db}/_local/{docid}` | GET | Get local document | ❌ |
-| `/{db}/_local/{docid}` | PUT | Create/update local document | ❌ |
-| `/{db}/_local/{docid}` | DELETE | Delete local document | ❌ |
+| `/{db}/_local/{docid}` | GET | Get local document | ✅ |
+| `/{db}/_local/{docid}` | PUT | Create/update local document | ✅ |
+| `/{db}/_local/{docid}` | DELETE | Delete local document | ✅ |
 | **Attachments** |
 | `/{db}/{docid}/{attname}` | GET | Get attachment | 🚫 |
 | `/{db}/{docid}/{attname}` | PUT | Upload attachment | 🚫 |
 | `/{db}/{docid}/{attname}` | DELETE | Delete attachment | 🚫 |
 | **Database Maintenance** |
 | `/{db}/_compact` | POST | Compact database | ❌ |
-| `/{db}/_ensure_full_commit` | POST | Ensure full commit | ❌ |
+| `/{db}/_ensure_full_commit` | POST | Ensure full commit | ✅ |
 | **Security & Authentication** |
 | `/{db}/_security` | GET | Get security settings | 🚫 |
 | `/{db}/_security` | PUT | Update security settings | 🚫 |
@@ -318,10 +339,10 @@ if (db) {
 
 ### 📊 **Implementation Summary**
 - **Total CouchDB APIs**: ~50+ endpoints
-- **Implemented**: 20 endpoints (40%) - 19 CouchDB + 1 utility
-- **Not Implemented**: 8 endpoints (16%) - Future candidates
-- **Out of Scope**: 22+ endpoints (44%) - Clustering, Enterprise features, Administration, Attachments, Security
-- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Replication**, Server reset
+- **Implemented**: 32 endpoints (64%) - 31 CouchDB + 1 utility
+- **Not Implemented**: 4 endpoints (8%) - Future candidates
+- **Out of Scope**: 14+ endpoints (28%) - Clustering, Enterprise features, Administration, Attachments, Security
+- **Core Functionality**: ✅ Document CRUD, Database management, Basic queries, Changes feed, Design documents, Advanced views, **Full Replication System**, **Local Documents**, **Protocol Compliance**, Server reset
 - **Focus**: Testing and development scenarios with comprehensive replication support
 
 ### 🔄 **Replication Features**
@@ -345,10 +366,106 @@ Our replication implementation supports all major CouchDB replication scenarios:
 - **Sequence Tracking**: Proper last_seq tracking for efficient resumption
 - **Conflict Handling**: Automatic conflict detection and resolution
 
-#### **Missing Replication Features**
-- **`_replicator` Database**: Persistent replication documents (CRUD operations)
-- **Replication Checkpoints**: Stored in `_local` documents for resumption
-- **`_scheduler` Endpoints**: Advanced replication job management
+#### **Complete Replication Features**
+- **`_replicator` Database**: ✅ Full CRUD operations for persistent replication documents
+- **Replication Checkpoints**: ✅ Stored in `_local` documents for resumable replication
+- **`_scheduler` Endpoints**: ✅ `/_scheduler/jobs` and `/_scheduler/docs` for monitoring
+- **Persistent Replication**: ✅ Replications survive server restarts via `_replicator` database
+- **Replication Cancellation**: ✅ Cancel replications by updating documents with `cancel: true`
+- **Protocol Compliance**: ✅ `POST /{db}/_ensure_full_commit` for full CouchDB replication protocol compatibility
+
+#### **Replication API Examples**
+
+**Persistent Replication via `_replicator` Database:**
+```typescript
+// Create a persistent replication document
+const replicatorDoc = {
+  source: 'http://localhost:5984/source_db',
+  target: 'http://localhost:5984/target_db',
+  continuous: true,
+  checkpoint_interval: 5000
+};
+
+const result = await client.createReplicatorDoc(replicatorDoc);
+console.log('Replication started:', result.id);
+
+// Monitor replication jobs
+const jobs = await client.getSchedulerJobs();
+console.log('Active jobs:', jobs.jobs);
+
+// Monitor replication documents
+const docs = await client.getSchedulerDocs();
+console.log('Replication documents:', docs.docs);
+
+// Cancel a replication
+await client.cancelReplication(result.id, result.rev);
+```
+
+**Replication Checkpoints:**
+```typescript
+// Checkpoints are automatically stored as _local documents
+// They allow replication to resume from the last successful point
+// Format: replication-checkpoint-{sourceHash}-{targetHash}
+```
+
+**Scheduler Monitoring:**
+```typescript
+// Get detailed job information
+const jobs = await client.getSchedulerJobs();
+jobs.jobs.forEach(job => {
+  console.log(`Job ${job.id}: ${job.status}`);
+  console.log(`  Source: ${job.source}`);
+  console.log(`  Target: ${job.target}`);
+  console.log(`  Docs read: ${job.info.docs_read}`);
+  console.log(`  Docs written: ${job.info.docs_written}`);
+});
+
+// Get document-based replication status
+const docs = await client.getSchedulerDocs();
+docs.docs.forEach(doc => {
+  console.log(`Document ${doc.doc_id}: ${doc.status}`);
+  if (doc.error) {
+    console.log(`  Error: ${doc.error}`);
+  }
+});
+```
+
+### 📄 **Local Documents**
+
+Local documents are special documents that are not replicated and are stored locally on each database instance. They're commonly used for configuration, checkpoints, and other local-only data.
+
+```typescript
+// Create a local document
+const config = {
+  type: 'database_config',
+  settings: {
+    auto_compact: true,
+    checkpoint_interval: 5000
+  }
+};
+
+const result = await client.createOrUpdateLocalDocument('mydb', 'config', config);
+console.log('Local document created:', result.id);
+
+// Get a local document
+const retrieved = await client.getLocalDocument('mydb', 'config');
+console.log('Config:', retrieved.settings);
+
+// Update a local document
+const updated = await client.createOrUpdateLocalDocument('mydb', 'config', {
+  ...retrieved,
+  settings: { ...retrieved.settings, auto_compact: false }
+}, retrieved._rev);
+
+// Delete a local document
+await client.deleteLocalDocument('mydb', 'config', updated.rev);
+```
+
+**Local Document Features:**
+- **Not Replicated**: Local documents are never replicated between databases
+- **Local Storage**: Perfect for configuration, checkpoints, and temporary data
+- **Standard CRUD**: Full create, read, update, delete operations
+- **Revision Control**: Standard CouchDB revision system applies
 
 ## Testing
 
