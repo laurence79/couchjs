@@ -20,7 +20,7 @@ export class CouchDBServer {
   private server: any;
   private port: number;
   private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
-  private replicationEngine: ReplicationEngine = new ReplicationEngine();
+  private replicationEngine!: ReplicationEngine;
   private abortControllerManager: AbortControllerManager = new AbortControllerManager();
   private startTime?: Date;
   private serverUuid: string;
@@ -40,15 +40,15 @@ export class CouchDBServer {
     this.serverUuid = uuidv4();
     this.app = express();
     
+    // Initialize replication engine with abort controller manager
+    this.replicationEngine = new ReplicationEngine(this.abortControllerManager);
+    
     // Initialize controllers
     this.initializeControllers();
     
     this.setupMiddleware();
     this.setupRoutes();
     this.initializeReplicatorDatabase();
-    
-    // Set up abort controller manager for replication engine
-    this.replicationEngine.setAbortControllerManager(this.abortControllerManager);
   }
 
   private initializeControllers(): void {

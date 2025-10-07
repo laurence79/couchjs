@@ -51,8 +51,13 @@ export class ReplicationEngine {
   private getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null;
   private createDatabaseFn?: (host: string, port: number, database: string) => void;
   private currentServerUuid?: string;
-  private coordinator: ReplicationCoordinator = new ReplicationCoordinator();
-  private abortControllerManager?: AbortControllerManager;
+  private coordinator: ReplicationCoordinator;
+  private abortControllerManager: AbortControllerManager;
+
+  constructor(abortControllerManager: AbortControllerManager) {
+    this.abortControllerManager = abortControllerManager;
+    this.coordinator = new ReplicationCoordinator(abortControllerManager);
+  }
 
   /**
    * Start a replication task
@@ -155,13 +160,6 @@ export class ReplicationEngine {
     this.currentServerUuid = currentServerUuid;
   }
 
-  /**
-   * Set the abort controller manager for managing fetch operations
-   */
-  setAbortControllerManager(abortControllerManager: AbortControllerManager): void {
-    this.abortControllerManager = abortControllerManager;
-    this.coordinator = new ReplicationCoordinator(abortControllerManager);
-  }
 
   /**
    * Clear all replication tasks
@@ -190,13 +188,9 @@ export class ReplicationEngine {
   }
 
   private async performReplication(task: ReplicationTask, sessionId: string): Promise<void> {
-    if (this.abortControllerManager) {
-      await this.abortControllerManager.track(`replication_${task.id}`, async (controller) => {
-        return await this.performReplicationInternal(task, sessionId, controller);
-      });
-    } else {
-      await this.performReplicationInternal(task, sessionId, new AbortController());
-    }
+    await this.abortControllerManager.track(`replication_${task.id}`, async (controller: AbortController) => {
+      return await this.performReplicationInternal(task, sessionId, controller);
+    });
   }
 
   private async performReplicationInternal(task: ReplicationTask, sessionId: string, abortController: AbortController): Promise<void> {
