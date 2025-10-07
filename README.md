@@ -390,8 +390,8 @@ npm test
 
 ### Development vs Production
 
-- **`npm run dev`**: Starts the server with file watching - automatically restarts when source files change
-- **`npm start`**: Starts the server without file watching - suitable for production use
+- **`npm run dev`**: Starts the server with file watching - automatically restarts when source files change (uses `tsx watch`)
+- **`npm start`**: Starts the server without file watching - suitable for production use (uses `tsx`)
 - **`npm run build`**: Compiles TypeScript to JavaScript in the `dist/` directory
 
 ### CLI Entry Point
@@ -400,10 +400,10 @@ The package includes a CLI entry point (`src/cli.ts`) that starts a CouchDB serv
 
 ```bash
 # Direct execution
-npx ts-node --esm src/cli.ts
+npx tsx src/cli.ts
 
 # Or with custom port
-PORT=3000 npx ts-node --esm src/cli.ts
+PORT=3000 npx tsx src/cli.ts
 ```
 
 The CLI provides:
