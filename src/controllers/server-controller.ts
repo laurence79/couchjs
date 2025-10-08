@@ -12,6 +12,9 @@ export class ServerController {
     // Server info
     app.get('/', this.getServerInfo.bind(this));
     
+    // Health check endpoint
+    app.get('/_up', this.healthCheck.bind(this));
+    
     // Non-CouchDB utility endpoints (must come before parameterized routes) - use JSON parser
     app.post('/_reset', express.json(), this.resetServer.bind(this));
   }
@@ -28,6 +31,10 @@ export class ServerController {
       }
     };
     res.json(info);
+  }
+
+  healthCheck(req: Request, res: Response): void {
+    res.status(200).json({ status: 'ok' });
   }
 
   resetServer(req: Request, res: Response): void {

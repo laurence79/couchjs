@@ -99,7 +99,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/_scheduler/docs` | Replication documents | ✅ |
 | `/_node/*` | Node-specific operations | 🚫 |
 | `/_uuids` | Generate UUIDs | ❌ |
-| `/_up` | Health check | ❌ |
+| `/_up` | Health check | ✅ |
 | `/_utils` | Fauxton web UI | 🚫 |
 | `/_session` | Authentication | 🚫 |
 | **Databases** ([docs](https://docs.couchdb.org/en/stable/api/database/index.html)) |
@@ -150,7 +150,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 - 🚫 **Out of Scope** - Not planned (clustering, search, enterprise features, etc.)
 
 ### 📊 **Implementation Summary**
-- **Implemented**: 27 endpoints (includes 1 non-CouchDB utility)
+- **Implemented**: 28 endpoints (includes 1 non-CouchDB utility)
 - **Partial**: 1 endpoint (`/_active_tasks` - replication tasks only)
 - **Future Candidates**: 12 endpoints (Mango queries, other revision APIs, compaction, utilities)
 - **Out of Scope**: 15+ endpoints (Clustering, security, search, admin, partitions, rewrite/show/list functions)
@@ -186,19 +186,19 @@ npm test
 
 ### CLI Entry Point
 
-The package includes a CLI entry point (`src/cli.ts`) that starts a CouchDB server:
+The package includes a CLI entry point that starts a CouchDB server:
 
 ```bash
-# Direct execution
-npx couchdbjs
+# After installing the package
+npx couchjs
 
 # Or with custom port
-PORT=3000 couchdbjs
+PORT=3000 npx couchjs
 ```
 
 The CLI provides:
 - Graceful shutdown on SIGINT/SIGTERM
-- Configurable port via `PORT` environment variable
+- Configurable port via `PORT` environment variable (default: 5984)
 - Proper error handling and logging
 
 ## Type Definitions
