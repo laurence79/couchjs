@@ -1,5 +1,5 @@
 import { CouchDocument, ChangesResponse, ChangesOptions } from './types.js';
-import { InMemoryDatabase } from './database.js';
+import { Database } from './database.js';
 
 export interface ReplicationTargetInfo {
   url: string;
@@ -36,9 +36,9 @@ export abstract class ReplicationTarget {
 }
 
 export class LocalReplicationTarget extends ReplicationTarget {
-  private database: InMemoryDatabase;
+  private database: Database;
 
-  constructor(info: ReplicationTargetInfo, database: InMemoryDatabase) {
+  constructor(info: ReplicationTargetInfo, database: Database) {
     super(info);
     this.database = database;
   }
@@ -203,7 +203,7 @@ export class RemoteReplicationTarget extends ReplicationTarget {
 export class ReplicationTargetFactory {
   static async create(
     url: string, 
-    getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null,
+    getDatabaseFn?: (host: string, port: number, database: string) => Database | null,
     currentServerUuid?: string,
     abortController?: AbortController
   ): Promise<ReplicationTarget> {

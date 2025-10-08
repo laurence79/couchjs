@@ -1,5 +1,5 @@
 import { CouchDocument, ChangesResponse, ChangesOptions } from './types.js';
-import { InMemoryDatabase } from './database.js';
+import { Database } from './database.js';
 import { ReplicationTarget, ReplicationTargetFactory } from './replication-target.js';
 import { ReplicationCoordinator, ReplicationStats } from './replication-coordinator.js';
 import { AbortControllerManager } from './abort-controller-manager.js';
@@ -48,7 +48,7 @@ export class ReplicationEngine {
   private tasks: Map<string, ReplicationTask> = new Map();
   private activeTasks: Map<string, NodeJS.Timeout> = new Map();
   private taskCounter: number = 0;
-  private getDatabaseFn?: (host: string, port: number, database: string) => InMemoryDatabase | null;
+  private getDatabaseFn?: (host: string, port: number, database: string) => Database | null;
   private createDatabaseFn?: (host: string, port: number, database: string) => void;
   private currentServerUuid?: string;
   private coordinator: ReplicationCoordinator;
@@ -151,7 +151,7 @@ export class ReplicationEngine {
    * Set database access functions for local database operations
    */
   setDatabaseAccess(
-    getDatabaseFn: (host: string, port: number, database: string) => InMemoryDatabase | null,
+    getDatabaseFn: (host: string, port: number, database: string) => Database | null,
     createDatabaseFn: (host: string, port: number, database: string) => void,
     currentServerUuid?: string
   ): void {

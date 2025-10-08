@@ -1,7 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
-import { InMemoryDatabase } from './database.js';
+import { Database } from './database.js';
 import { DatabaseManager } from './database-manager.js';
 import { ServerController } from './controllers/server-controller.js';
 import { DatabaseController } from './controllers/database-controller.js';
@@ -141,7 +141,7 @@ export class CouchDBServer {
 
 
   // Utility methods for testing
-  public getDatabase(name: string): InMemoryDatabase | undefined {
+  public getDatabase(name: string): Database | undefined {
     return this.databaseManager.getDatabase(name);
   }
 

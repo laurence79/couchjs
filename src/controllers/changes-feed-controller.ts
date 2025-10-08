@@ -1,6 +1,6 @@
 import { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
-import { InMemoryDatabase } from '../database.js';
+import { Database } from '../database.js';
 import { ChangesOptions } from '../types.js';
 
 export class ChangesFeedController {
@@ -92,7 +92,7 @@ export class ChangesFeedController {
     }
   }
 
-  private handleLongPollChanges(database: InMemoryDatabase, options: ChangesOptions, req: Request, res: Response): void {
+  private handleLongPollChanges(database: Database, options: ChangesOptions, req: Request, res: Response): void {
     const timeout = options.timeout || 60000; // Default 60 seconds
     const startTime = Date.now();
     const timers: NodeJS.Timeout[] = [];
@@ -133,7 +133,7 @@ export class ChangesFeedController {
     checkForChanges();
   }
 
-  private handleContinuousChanges(database: InMemoryDatabase, options: ChangesOptions, req: Request, res: Response): void {
+  private handleContinuousChanges(database: Database, options: ChangesOptions, req: Request, res: Response): void {
     // Set headers for streaming
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-cache');
@@ -180,7 +180,7 @@ export class ChangesFeedController {
     });
   }
 
-  private handleEventSourceChanges(database: InMemoryDatabase, options: ChangesOptions, req: Request, res: Response): void {
+  private handleEventSourceChanges(database: Database, options: ChangesOptions, req: Request, res: Response): void {
     // Set headers for Server-Sent Events
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');

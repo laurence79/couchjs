@@ -1,11 +1,11 @@
-import { InMemoryDatabase } from '../database.js';
+import { Database } from '../database.js';
 import { CouchDocument } from '../types.js';
 
-describe('InMemoryDatabase - Core Operations', () => {
-  let db: InMemoryDatabase;
+describe('Database - Core Operations', () => {
+  let db: Database;
 
   beforeEach(() => {
-    db = new InMemoryDatabase('testdb');
+    db = new Database('testdb');
   });
 
   describe('Document Operations', () => {

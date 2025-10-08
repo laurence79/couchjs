@@ -72,6 +72,48 @@ export class ConflictResolver {
   }
 
   /**
+   * Determine the winning revision between two documents
+   * Uses CouchDB's deterministic conflict resolution algorithm
+   */
+  determineWinner(doc1: CouchDocument, doc2: CouchDocument): string {
+    // CouchDB uses a deterministic algorithm: higher revision number wins,
+    // if equal, lexicographically larger revision ID wins
+    const rev1 = doc1._rev!;
+    const rev2 = doc2._rev!;
+    
+    const parts1 = rev1.split('-', 2);
+    const parts2 = rev2.split('-', 2);
+    
+    // If either revision doesn't have a dash, treat it as invalid
+    // and prefer the valid one
+    const hasValidFormat1 = parts1.length === 2 && !isNaN(parseInt(parts1[0]));
+    const hasValidFormat2 = parts2.length === 2 && !isNaN(parseInt(parts2[0]));
+    
+    if (hasValidFormat1 && !hasValidFormat2) {
+      return rev1;
+    } else if (!hasValidFormat1 && hasValidFormat2) {
+      return rev2;
+    } else if (!hasValidFormat1 && !hasValidFormat2) {
+      // Neither has valid format, compare lexicographically
+      return rev1 > rev2 ? rev1 : rev2;
+    }
+    
+    const revNum1 = parseInt(parts1[0]);
+    const revNum2 = parseInt(parts2[0]);
+    const hash1 = parts1[1];
+    const hash2 = parts2[1];
+    
+    if (revNum1 > revNum2) {
+      return rev1;
+    } else if (revNum2 > revNum1) {
+      return rev2;
+    } else {
+      // Same revision number, compare hashes lexicographically
+      return hash1 > hash2 ? rev1 : rev2;
+    }
+  }
+
+  /**
    * Get all conflicts for a document
    */
   getConflicts(docId: string): ConflictInfo | null {

@@ -1,5 +1,6 @@
 export { CouchDBServer } from './server.js';
-export { InMemoryDatabase } from './database.js';
+export { Database } from './database.js';
+export { DocumentStore } from './document-store.js';
 export { CouchDBClient } from './client.js';
 export { ViewEngine } from './view-engine.js';
 export { ViewIndex } from './view-index.js';

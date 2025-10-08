@@ -1,20 +1,20 @@
-import { InMemoryDatabase } from './database.js';
+import { Database } from './database.js';
 
 export class DatabaseManager {
-  private databases: Map<string, InMemoryDatabase> = new Map();
+  private databases: Map<string, Database> = new Map();
 
   /**
    * Get a database by name
    */
-  getDatabase(name: string): InMemoryDatabase | undefined {
+  getDatabase(name: string): Database | undefined {
     return this.databases.get(name);
   }
 
   /**
    * Create a new database with the given name
    */
-  createDatabase(name: string): InMemoryDatabase {
-    const database = new InMemoryDatabase(name);
+  createDatabase(name: string): Database {
+    const database = new Database(name);
     this.databases.set(name, database);
     return database;
   }
@@ -43,7 +43,7 @@ export class DatabaseManager {
   /**
    * Get all databases
    */
-  getAllDatabases(): InMemoryDatabase[] {
+  getAllDatabases(): Database[] {
     return Array.from(this.databases.values());
   }
 
@@ -87,7 +87,7 @@ export class DatabaseManager {
   /**
    * Create or get a database (useful for replication targets)
    */
-  createOrGetDatabase(name: string): InMemoryDatabase {
+  createOrGetDatabase(name: string): Database {
     let database = this.databases.get(name);
     if (!database) {
       database = this.createDatabase(name);

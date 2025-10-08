@@ -1,10 +1,10 @@
-import { InMemoryDatabase } from '../database.js';
+import { Database } from '../database.js';
 
-describe('InMemoryDatabase - Changes Feed', () => {
-  let db: InMemoryDatabase;
+describe('Database - Changes Feed', () => {
+  let db: Database;
 
   beforeEach(() => {
-    db = new InMemoryDatabase('testdb');
+    db = new Database('testdb');
   });
 
   describe('Changes Feed', () => {

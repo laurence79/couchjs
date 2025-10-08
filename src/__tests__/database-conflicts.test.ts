@@ -1,10 +1,10 @@
-import { InMemoryDatabase } from '../database.js';
+import { Database } from '../database.js';
 
-describe('InMemoryDatabase - Conflict Resolution', () => {
-  let db: InMemoryDatabase;
+describe('Database - Conflict Resolution', () => {
+  let db: Database;
 
   beforeEach(() => {
-    db = new InMemoryDatabase('testdb');
+    db = new Database('testdb');
   });
 
   describe('Conflict Resolution', () => {

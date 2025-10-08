@@ -1,6 +1,6 @@
 import { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
-import { InMemoryDatabase } from '../database.js';
+import { Database } from '../database.js';
 import { CouchDocument, DesignDocument, CouchResponse } from '../types.js';
 
 export class DocumentController {
@@ -11,7 +11,7 @@ export class DocumentController {
   /**
    * Helper method to get database and handle 404 response
    */
-  private getDatabaseOr404(dbName: string, res: Response): InMemoryDatabase | null {
+  private getDatabaseOr404(dbName: string, res: Response): Database | null {
     const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
@@ -109,7 +109,7 @@ export class DocumentController {
     // Check for new_edits parameter (defaults to true for backward compatibility)
     const newEdits = req.query.new_edits !== 'false';
 
-    const result = database.bulkDocs(docs, newEdits);
+    const result = database.bulkDocs(docs, { new_edits: newEdits });
     res.json(result);
   }
 

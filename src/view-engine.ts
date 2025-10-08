@@ -1,8 +1,18 @@
-import { CouchDocument, DesignDocument, ViewResponse, ViewOptions } from './types.js';
+import { CouchDocument, DesignDocument, ViewResponse, ViewOptions, ChangeEvent } from './types.js';
 import { ViewIndex, ViewIndexEntry } from './view-index.js';
+import { DocumentStore } from './document-store.js';
 
 export class ViewEngine {
   private indexes: Map<string, ViewIndex> = new Map();
+  private documentStore: DocumentStore;
+  private changeSubscriptionId?: string;
+
+  constructor(documentStore: DocumentStore) {
+    this.documentStore = documentStore;
+    
+    // Subscribe to changes feed to keep views up to date
+    this.setupChangesFeedSubscription();
+  }
 
   /**
    * Create or update a view index from a design document
@@ -143,9 +153,44 @@ export class ViewEngine {
   }
 
   /**
+   * Setup subscription to document changes
+   */
+  private setupChangesFeedSubscription(): void {
+    const changesFeed = this.documentStore.getChangesFeed();
+    
+    const subscription = changesFeed.subscribe({
+      since: '0',
+      filter: undefined,
+      include_docs: true
+    });
+    
+    subscription.emitter.on('change', (change: ChangeEvent) => {
+      if (change.deleted) {
+        this.removeDocument(change.id);
+      } else if (change.doc) {
+        // Check if it's a design document
+        if (change.id.startsWith('_design/')) {
+          const designDoc = change.doc as DesignDocument;
+          this.updateDesignDocument(designDoc, this.documentStore.getUpdateSeq(), this.documentStore.getAllDocuments());
+        } else {
+          this.updateDocument(change.doc, this.documentStore.getUpdateSeq());
+        }
+      }
+    });
+    
+    this.changeSubscriptionId = subscription.id;
+  }
+
+  /**
    * Clear all view indexes
    */
   clear(): void {
+    // Unsubscribe from changes feed
+    if (this.changeSubscriptionId) {
+      this.documentStore.getChangesFeed().unsubscribe(this.changeSubscriptionId);
+      this.changeSubscriptionId = undefined;
+    }
+    
     for (const index of this.indexes.values()) {
       index.clear();
     }
