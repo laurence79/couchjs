@@ -51,6 +51,7 @@ export class ReplicationEngine {
   private getDatabaseFn?: (host: string, port: number, database: string) => Database | null;
   private createDatabaseFn?: (host: string, port: number, database: string) => void;
   private currentServerUuid?: string;
+  private currentServerBaseUrl?: string;
   private coordinator: ReplicationCoordinator;
   private abortControllerManager: AbortControllerManager;
 
@@ -169,11 +170,13 @@ export class ReplicationEngine {
   setDatabaseAccess(
     getDatabaseFn: (host: string, port: number, database: string) => Database | null,
     createDatabaseFn: (host: string, port: number, database: string) => void,
-    currentServerUuid?: string
+    currentServerUuid?: string,
+    currentServerBaseUrl?: string
   ): void {
     this.getDatabaseFn = getDatabaseFn;
     this.createDatabaseFn = createDatabaseFn;
     this.currentServerUuid = currentServerUuid;
+    this.currentServerBaseUrl = currentServerBaseUrl;
   }
 
 
@@ -189,9 +192,14 @@ export class ReplicationEngine {
     try {
       console.log(`Starting replication: ${task.source} -> ${task.target}`);
       
+      // If create_target is true and target is a simple database name, create it now
+      if (task.create_target && !task.target.includes('://') && this.createDatabaseFn) {
+        this.createDatabaseFn('localhost', 5984, task.target);
+      }
+      
       // Create replication targets using the factory (without abort controller for target creation)
-      const sourceTarget = await ReplicationTargetFactory.create(task.source, this.getDatabaseFn, this.currentServerUuid);
-      const targetTarget = await ReplicationTargetFactory.create(task.target, this.getDatabaseFn, this.currentServerUuid);
+      const sourceTarget = await ReplicationTargetFactory.create(task.source, this.getDatabaseFn, this.currentServerUuid, undefined, this.currentServerBaseUrl);
+      const targetTarget = await ReplicationTargetFactory.create(task.target, this.getDatabaseFn, this.currentServerUuid, undefined, this.currentServerBaseUrl);
 
       // Perform the actual replication using the coordinator
              const result = await this.coordinator.replicate(sourceTarget, targetTarget, {

@@ -6,11 +6,14 @@ import { AbortControllerManager } from '../abort-controller-manager.js';
 export class ReplicationController {
   private replicationEngine: ReplicationEngine;
   private abortControllerManager: AbortControllerManager;
+  private serverPort?: number;
 
   constructor(
     private databaseManager: DatabaseManager,
-    private serverUuid: string
+    private serverUuid: string,
+    serverPort?: number
   ) {
+    this.serverPort = serverPort;
     // Own and manage the abort controller manager and replication engine
     this.abortControllerManager = new AbortControllerManager();
     this.replicationEngine = new ReplicationEngine(this.abortControllerManager);
@@ -51,10 +54,12 @@ export class ReplicationController {
       }
 
             // Set up database access for replication engine
+            const baseUrl = this.serverPort ? `http://localhost:${this.serverPort}` : undefined;
             this.replicationEngine.setDatabaseAccess(
               (host: string, port: number, database: string) => this.databaseManager.getDatabase(database) || null,
               (host: string, port: number, database: string) => this.databaseManager.createOrGetDatabase(database),
-              this.serverUuid
+              this.serverUuid,
+              baseUrl
             );
 
       // Start replication
@@ -298,10 +303,12 @@ export class ReplicationController {
 
   private startReplicationFromDoc(doc: any): void {
             // Set up database access for replication engine
+            const baseUrl = this.serverPort ? `http://localhost:${this.serverPort}` : undefined;
             this.replicationEngine.setDatabaseAccess(
               (host: string, port: number, database: string) => this.databaseManager.getDatabase(database) || null,
               (host: string, port: number, database: string) => this.databaseManager.createOrGetDatabase(database),
-              this.serverUuid
+              this.serverUuid,
+              baseUrl
             );
 
     // Start replication using the existing replication engine

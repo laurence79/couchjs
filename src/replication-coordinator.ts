@@ -159,9 +159,16 @@ export class ReplicationCoordinator {
         }, controller);
       });
 
+      // Deduplicate changes - keep only the latest change for each document
+      const latestChanges = new Map<string, typeof changes.results[0]>();
+      for (const change of changes.results) {
+        latestChanges.set(change.id, change);
+      }
+      const deduplicatedChanges = Array.from(latestChanges.values());
+      
       // Build revision map for _revs_diff check
       const revsByDoc: Record<string, string[]> = {};
-      for (const change of changes.results) {
+      for (const change of deduplicatedChanges) {
         revsByDoc[change.id] = change.changes.map(c => c.rev);
       }
       
@@ -174,7 +181,7 @@ export class ReplicationCoordinator {
       missingFound = Object.keys(missingRevs).length;
 
       // Process only the documents with missing revisions
-      for (const change of changes.results) {
+      for (const change of deduplicatedChanges) {
         // Skip if target already has this revision
         if (!missingRevs[change.id]) {
           continue;

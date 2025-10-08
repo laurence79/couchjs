@@ -73,7 +73,9 @@ export class DocumentStore {
   public getDocumentCount(): number {
     let count = 0;
     for (const doc of this.documents.values()) {
-      if (!doc._deleted) {
+      // CouchDB's doc_count excludes local documents and deleted documents
+      // Design documents ARE included in doc_count
+      if (!doc._deleted && !doc._id?.startsWith('_local/')) {
         count++;
       }
     }

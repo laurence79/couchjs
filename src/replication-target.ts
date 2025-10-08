@@ -233,21 +233,44 @@ export class ReplicationTargetFactory {
     url: string, 
     getDatabaseFn?: (host: string, port: number, database: string) => Database | null,
     currentServerUuid?: string,
-    abortController?: AbortController
+    abortController?: AbortController,
+    currentServerBaseUrl?: string
   ): Promise<ReplicationTarget> {
-    const info = this.parseUrl(url);
+    // Check if this is a simple database name (not a URL)
+    const isSimpleDatabaseName = !url.includes('://');
+    
+    // If it's a simple database name, it's always a local database
+    if (isSimpleDatabaseName) {
+      if (!getDatabaseFn) {
+        throw new Error(`Cannot replicate local database '${url}' without database access function`);
+      }
+      
+      const localDb = getDatabaseFn('localhost', 5984, url);
+      if (!localDb) {
+        throw new Error(`Database '${url}' not found`);
+      }
+      
+      const info: ReplicationTargetInfo = {
+        url: currentServerBaseUrl ? `${currentServerBaseUrl}/${url}` : `http://localhost:5984/${url}`,
+        host: 'localhost',
+        port: 5984,
+        database: url
+      };
+      return new LocalReplicationTarget(info, localDb);
+    }
+    
+    // It's a full URL - parse it and check if it's the same server
+    const info = this.parseUrl(url, currentServerBaseUrl);
     
     // If we have a current server UUID, check if the target URL points to the same server
-    if (currentServerUuid) {
+    if (currentServerUuid && getDatabaseFn) {
       try {
         const targetServerUuid = await this.getServerUuid(info, abortController);
         if (targetServerUuid === currentServerUuid) {
           // This is the same server instance, create a local target
-          if (getDatabaseFn) {
-            const database = getDatabaseFn(info.host, info.port, info.database);
-            if (database) {
-              return new LocalReplicationTarget(info, database);
-            }
+          const database = getDatabaseFn(info.host, info.port, info.database);
+          if (database) {
+            return new LocalReplicationTarget(info, database);
           }
         }
       } catch (error) {
@@ -272,7 +295,7 @@ export class ReplicationTargetFactory {
     return serverInfo.uuid;
   }
 
-  private static parseUrl(url: string): ReplicationTargetInfo {
+  private static parseUrl(url: string, currentServerBaseUrl?: string): ReplicationTargetInfo {
     try {
       const urlObj = new URL(url);
       return {
@@ -284,10 +307,15 @@ export class ReplicationTargetFactory {
     } catch (error) {
       // If URL parsing fails, assume it's a local database name (like CouchDB does)
       // CouchDB accepts both full URLs and simple database names for local databases
+      // Use the current server's base URL if available, otherwise default to localhost:5984
+      const baseUrl = currentServerBaseUrl || 'http://localhost:5984';
+      const fullUrl = `${baseUrl}/${url}`;
+      const parsedBase = new URL(baseUrl);
+      
       return {
-        url: `http://localhost:5984/${url}`,
-        host: 'localhost',
-        port: 5984,
+        url: fullUrl,
+        host: parsedBase.hostname,
+        port: parseInt(parsedBase.port) || 5984,
         database: url
       };
     }

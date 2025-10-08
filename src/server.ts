@@ -111,7 +111,8 @@ export class CouchDBServer {
 
     this.replicationController = new ReplicationController(
       this.databaseManager,
-      this.serverUuid
+      this.serverUuid,
+      this.port
     );
 
     this.localDocumentController = new LocalDocumentController(
