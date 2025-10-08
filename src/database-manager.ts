@@ -53,28 +53,16 @@ export class DatabaseManager {
   clearAllDatabases(): void {
     // Dispose of all databases
     for (const database of this.databases.values()) {
-      if (typeof (database as any)[Symbol.asyncDispose] === 'function') {
-        (database as any)[Symbol.asyncDispose]();
-      }
+      database[Symbol.dispose]();
     }
     this.databases.clear();
   }
 
   /**
-   * Async disposal method that clears all databases
-   * This implements Symbol.asyncDispose for automatic cleanup
+   * Dispose of the database manager and all databases
    */
-  async [Symbol.asyncDispose](): Promise<void> {
-    // Dispose of all databases
-    const disposePromises = Array.from(this.databases.values()).map(database => {
-      if (typeof (database as any)[Symbol.asyncDispose] === 'function') {
-        return (database as any)[Symbol.asyncDispose]();
-      }
-      return Promise.resolve();
-    });
-    
-    await Promise.all(disposePromises);
-    this.databases.clear();
+  [Symbol.dispose](): void {
+    this.clearAllDatabases();
   }
 
   /**

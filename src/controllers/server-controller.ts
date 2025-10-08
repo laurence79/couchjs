@@ -1,4 +1,4 @@
-import { Request, Response, Application } from 'express';
+import express, { Request, Response, Application } from 'express';
 import { CouchServerInfo } from '../types.js';
 import { DatabaseManager } from '../database-manager.js';
 
@@ -12,8 +12,8 @@ export class ServerController {
     // Server info
     app.get('/', this.getServerInfo.bind(this));
     
-    // Non-CouchDB utility endpoints (must come before parameterized routes)
-    app.post('/_reset', this.resetServer.bind(this));
+    // Non-CouchDB utility endpoints (must come before parameterized routes) - use JSON parser
+    app.post('/_reset', express.json(), this.resetServer.bind(this));
   }
 
   getServerInfo(req: Request, res: Response): void {

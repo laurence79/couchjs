@@ -83,19 +83,6 @@ export class CouchDBServer {
   private setupMiddleware(): void {
     this.app.use(cors());
     
-    
-    // Add middleware for raw binary data on attachment endpoints (exclude _local and _design routes)
-    this.app.use('/:db/:docid/:attname', (req, res, next) => {
-      // Skip _local and _design document routes
-      if (req.params.docid === '_local' || req.params.docid === '_design') {
-        return next();
-      }
-      express.raw({ type: '*/*' })(req, res, next);
-    });
-    
-    this.app.use(express.json());
-    this.app.use(express.urlencoded({ extended: true }));
-    
     // Disable Express's automatic ETag generation
     this.app.set('etag', false);
     
@@ -187,9 +174,11 @@ export class CouchDBServer {
     // Dispose of all controllers and managers
     await Promise.all([
       this.replicationController[Symbol.asyncDispose](),
-      this.databaseManager[Symbol.asyncDispose](),
       this.changesFeedController[Symbol.asyncDispose]()
     ]);
+    
+    // Dispose of synchronous resources
+    this.databaseManager[Symbol.dispose]();
     
     // Close the server
     return new Promise<void>((resolve) => {

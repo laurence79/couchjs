@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { createHash } from 'crypto';
 import { CouchDocument, CouchResponse } from './types.js';
 import { ChangesFeed } from './changes-feed.js';
 import { ConflictResolver } from './conflict-resolver.js';
@@ -16,28 +17,28 @@ export class DocumentStore {
   /**
    * Get the current update sequence number
    */
-  getUpdateSeq(): number {
+  public getUpdateSeq(): number {
     return this.updateSeq;
   }
 
   /**
    * Get the changes feed for subscribing to document changes
    */
-  getChangesFeed(): ChangesFeed {
+  public getChangesFeed(): ChangesFeed {
     return this.changesFeed;
   }
 
   /**
    * Get the conflict resolver
    */
-  getConflictResolver(): ConflictResolver {
+  public getConflictResolver(): ConflictResolver {
     return this.conflictResolver;
   }
 
   /**
    * Get a document by ID
    */
-  getDocument(id: string): CouchDocument | undefined {
+  public getDocument(id: string): CouchDocument | undefined {
     const doc = this.documents.get(id);
     if (doc && doc._deleted) {
       return undefined;
@@ -48,7 +49,7 @@ export class DocumentStore {
   /**
    * Get a document including deleted documents
    */
-  getDocumentIncludingDeleted(id: string): CouchDocument | undefined {
+  public getDocumentIncludingDeleted(id: string): CouchDocument | undefined {
     const doc = this.documents.get(id);
     return doc ? { ...doc } : undefined;
   }
@@ -56,7 +57,7 @@ export class DocumentStore {
   /**
    * Get all documents (excluding deleted ones by default)
    */
-  getAllDocuments(includeDeleted: boolean = false): CouchDocument[] {
+  public getAllDocuments(includeDeleted: boolean = false): CouchDocument[] {
     const docs: CouchDocument[] = [];
     for (const doc of this.documents.values()) {
       if (!doc._deleted || includeDeleted) {
@@ -69,7 +70,7 @@ export class DocumentStore {
   /**
    * Get document count (excluding deleted documents)
    */
-  getDocumentCount(): number {
+  public getDocumentCount(): number {
     let count = 0;
     for (const doc of this.documents.values()) {
       if (!doc._deleted) {
@@ -82,7 +83,7 @@ export class DocumentStore {
   /**
    * Get deleted document count
    */
-  getDeletedDocumentCount(): number {
+  public getDeletedDocumentCount(): number {
     let count = 0;
     for (const doc of this.documents.values()) {
       if (doc._deleted) {
@@ -95,7 +96,7 @@ export class DocumentStore {
   /**
    * Create a new document
    */
-  createDocument(doc: CouchDocument, docId?: string): CouchResponse {
+  public createDocument(doc: CouchDocument, docId?: string): CouchResponse {
     try {
       const id = docId || doc._id || uuidv4();
       
@@ -110,7 +111,7 @@ export class DocumentStore {
       const newDoc: CouchDocument = {
         ...doc,
         _id: id,
-        _rev: this.generateRev()
+        _rev: this.generateRev({ ...doc, _id: id })
       };
 
       // Process inline attachments if present
@@ -139,7 +140,7 @@ export class DocumentStore {
   /**
    * Update an existing document
    */
-  updateDocument(id: string, doc: CouchDocument, rev?: string): CouchResponse {
+  public updateDocument(id: string, doc: CouchDocument, rev?: string): CouchResponse {
     try {
       const existingDoc = this.documents.get(id);
       
@@ -162,7 +163,7 @@ export class DocumentStore {
       const updatedDoc: CouchDocument = {
         ...doc,
         _id: id,
-        _rev: this.generateRev()
+        _rev: this.generateRev({ ...doc, _id: id }, existingDoc._rev)
       };
 
       // Process inline attachments if present
@@ -191,7 +192,7 @@ export class DocumentStore {
   /**
    * Delete a document
    */
-  deleteDocument(id: string, rev?: string): CouchResponse {
+  public deleteDocument(id: string, rev?: string): CouchResponse {
     try {
       const existingDoc = this.documents.get(id);
       
@@ -215,7 +216,7 @@ export class DocumentStore {
       const deletedDoc: CouchDocument = {
         ...existingDoc,
         _deleted: true,
-        _rev: this.generateRev()
+        _rev: this.generateRev({ ...existingDoc, _deleted: true }, existingDoc._rev)
       };
 
       this.documents.set(id, deletedDoc);
@@ -242,7 +243,7 @@ export class DocumentStore {
    * Replicate a document (used by replication, handles conflicts differently)
    * Defaults to new_edits=false for replication behavior
    */
-  replicateDocument(doc: CouchDocument, options: { new_edits?: boolean } = { new_edits: false }): CouchResponse {
+  public replicateDocument(doc: CouchDocument, options: { new_edits?: boolean } = { new_edits: false }): CouchResponse {
     try {
       const id = doc._id!;
       const existingDoc = this.documents.get(id);
@@ -310,7 +311,7 @@ export class DocumentStore {
   /**
    * Add an attachment to a document
    */
-  addAttachment(docId: string, attachmentName: string, data: Buffer, contentType: string, rev?: string): CouchResponse {
+  public addAttachment(docId: string, attachmentName: string, data: Buffer, contentType: string, rev?: string): CouchResponse {
     const existingDoc = this.getDocumentIncludingDeleted(docId);
     
     if (!existingDoc) {
@@ -342,7 +343,7 @@ export class DocumentStore {
       digest: `md5-${Buffer.from(data).toString('base64').substring(0, 27)}`
     };
 
-    updatedDoc._rev = this.generateRev();
+    updatedDoc._rev = this.generateRev(updatedDoc, existingDoc._rev);
     this.documents.set(docId, updatedDoc);
     this.updateSeq++;
 
@@ -358,7 +359,7 @@ export class DocumentStore {
   /**
    * Get an attachment from a document
    */
-  getAttachment(docId: string, attachmentName: string): { data: Buffer; contentType: string; length: number } | null {
+  public getAttachment(docId: string, attachmentName: string): { data: Buffer; contentType: string; length: number } | null {
     const doc = this.getDocumentIncludingDeleted(docId);
     
     if (!doc || !doc._attachments || !doc._attachments[attachmentName]) {
@@ -378,7 +379,7 @@ export class DocumentStore {
   /**
    * Delete an attachment from a document
    */
-  deleteAttachment(docId: string, attachmentName: string, rev?: string): CouchResponse {
+  public deleteAttachment(docId: string, attachmentName: string, rev?: string): CouchResponse {
     const existingDoc = this.getDocumentIncludingDeleted(docId);
     
     if (!existingDoc) {
@@ -412,7 +413,7 @@ export class DocumentStore {
       delete updatedDoc._attachments;
     }
 
-    updatedDoc._rev = this.generateRev();
+    updatedDoc._rev = this.generateRev(updatedDoc, existingDoc._rev);
     this.documents.set(docId, updatedDoc);
     this.updateSeq++;
 
@@ -428,7 +429,7 @@ export class DocumentStore {
   /**
    * Get attachment info (metadata only)
    */
-  getAttachmentInfo(docId: string, attachmentName: string): { contentType: string; length: number } | null {
+  public getAttachmentInfo(docId: string, attachmentName: string): { contentType: string; length: number } | null {
     const doc = this.getDocumentIncludingDeleted(docId);
     
     if (!doc || !doc._attachments || !doc._attachments[attachmentName]) {
@@ -463,22 +464,49 @@ export class DocumentStore {
   }
 
   /**
-   * Generate a new revision ID
+   * Generate a new revision ID deterministically
+   * CouchDB format: {sequence_number}-{MD5_hash}
+   * The hash is computed from the document body to ensure determinism
    */
-  private generateRev(): string {
-    const revNum = 1;
-    const hash = Math.random().toString(36).substring(2, 34);
+  private generateRev(doc: CouchDocument, previousRev?: string): string {
+    // Get the sequence number from the previous revision, or start at 1
+    let revNum = 1;
+    if (previousRev) {
+      const parts = previousRev.split('-');
+      if (parts.length >= 1) {
+        const prevNum = parseInt(parts[0]);
+        if (!isNaN(prevNum)) {
+          revNum = prevNum + 1;
+        }
+      }
+    }
+    
+    // Create a canonical representation of the document for hashing
+    // Exclude _rev and _conflicts as they are metadata, not part of the document body
+    const { _rev, _conflicts, ...docBody } = doc;
+    
+    // Sort keys for deterministic JSON stringification
+    const sortedKeys = Object.keys(docBody).sort();
+    const canonical: any = {};
+    for (const key of sortedKeys) {
+      canonical[key] = docBody[key];
+    }
+    
+    // Compute MD5 hash of the canonical representation
+    const hash = createHash('md5')
+      .update(JSON.stringify(canonical))
+      .digest('hex');
+    
     return `${revNum}-${hash}`;
   }
 
   /**
    * Dispose of the document store and clean up resources
    */
-  [Symbol.asyncDispose](): Promise<void> {
+  public [Symbol.dispose](): void {
     this.changesFeed[Symbol.dispose]();
     this.conflictResolver[Symbol.dispose]();
     this.documents.clear();
-    return Promise.resolve();
   }
 }
 

@@ -250,10 +250,9 @@ export class ReplicationEngine {
   }
 
   /**
-   * Async disposal method that clears all replication tasks
-   * This implements Symbol.asyncDispose for automatic cleanup
+   * Dispose of the replication engine and clean up resources
    */
-  async [Symbol.asyncDispose](): Promise<void> {
+  [Symbol.dispose](): void {
     // Stop all replication tasks
     for (const taskId of this.tasks.keys()) {
       this.stopReplication(taskId);

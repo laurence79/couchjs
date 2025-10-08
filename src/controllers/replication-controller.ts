@@ -1,4 +1,4 @@
-import { Request, Response, Application } from 'express';
+import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 import { ReplicationEngine } from '../replication-engine.js';
 import { AbortControllerManager } from '../abort-controller-manager.js';
@@ -17,20 +17,20 @@ export class ReplicationController {
   }
 
   apply(app: Application): void {
-    // Replication endpoint
-    app.post('/_replicate', this.handleReplication.bind(this));
+    // Replication endpoint - use JSON parser
+    app.post('/_replicate', express.json(), this.handleReplication.bind(this));
     
     // Active tasks endpoint
     app.get('/_active_tasks', this.getActiveTasks.bind(this));
     
-    // Stop replication endpoint
-    app.post('/_replicate/:taskId/stop', this.stopReplication.bind(this));
+    // Stop replication endpoint - use JSON parser
+    app.post('/_replicate/:taskId/stop', express.json(), this.stopReplication.bind(this));
     
-    // Replicator database endpoints
+    // Replicator database endpoints - use JSON parser
     app.get('/_replicator', this.getReplicatorDocs.bind(this));
-    app.post('/_replicator', this.createReplicatorDoc.bind(this));
+    app.post('/_replicator', express.json(), this.createReplicatorDoc.bind(this));
     app.get('/_replicator/:docid', this.getReplicatorDoc.bind(this));
-    app.put('/_replicator/:docid', this.updateReplicatorDoc.bind(this));
+    app.put('/_replicator/:docid', express.json(), this.updateReplicatorDoc.bind(this));
     app.delete('/_replicator/:docid', this.deleteReplicatorDoc.bind(this));
     
     // Scheduler endpoints
@@ -434,9 +434,7 @@ export class ReplicationController {
    * This implements Symbol.asyncDispose for automatic cleanup
    */
   async [Symbol.asyncDispose](): Promise<void> {
-    await Promise.all([
-      this.abortControllerManager[Symbol.asyncDispose](),
-      this.replicationEngine[Symbol.asyncDispose]()
-    ]);
+    await this.abortControllerManager[Symbol.asyncDispose]();
+    this.replicationEngine[Symbol.dispose]();
   }
 }

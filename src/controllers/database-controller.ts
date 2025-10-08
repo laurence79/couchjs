@@ -1,4 +1,4 @@
-import { Request, Response, Application } from 'express';
+import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 
 export class DatabaseController {
@@ -8,14 +8,14 @@ export class DatabaseController {
   ) {}
 
   apply(app: Application): void {
-    // Database operations
+    // Database operations - use JSON parser
     app.get('/_all_dbs', this.getAllDatabases.bind(this));
-    app.put('/:db', this.createDatabase.bind(this));
+    app.put('/:db', express.json(), this.createDatabase.bind(this));
     app.get('/:db', this.getDatabaseInfo.bind(this));
     app.delete('/:db', this.deleteDatabase.bind(this));
     
     // Database maintenance endpoints
-    app.post('/:db/_ensure_full_commit', this.ensureFullCommit.bind(this));
+    app.post('/:db/_ensure_full_commit', express.json(), this.ensureFullCommit.bind(this));
   }
 
   getAllDatabases(req: Request, res: Response): void {

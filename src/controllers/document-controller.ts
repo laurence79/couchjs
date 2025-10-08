@@ -1,4 +1,4 @@
-import { Request, Response, Application } from 'express';
+import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 import { Database } from '../database.js';
 import { CouchDocument, DesignDocument, CouchResponse } from '../types.js';
@@ -42,18 +42,18 @@ export class DocumentController {
   }
 
   apply(app: Application): void {
-    // Document operations
-    app.get('/:db/_all_docs', this.getAllDocs.bind(this));
-    app.post('/:db/_bulk_docs', this.bulkDocs.bind(this));
+    // Document operations - use JSON parser for most routes
+    app.get('/:db/_all_docs', express.json(), this.getAllDocs.bind(this));
+    app.post('/:db/_bulk_docs', express.json(), this.bulkDocs.bind(this));
     app.head('/:db/:docid', this.headDocument.bind(this));
     app.get('/:db/:docid', this.getDocument.bind(this));
-    app.put('/:db/:docid', this.createOrUpdateDocument.bind(this));
+    app.put('/:db/:docid', express.json(), this.createOrUpdateDocument.bind(this));
     app.delete('/:db/:docid', this.deleteDocument.bind(this));
     app.copy('/:db/:docid', this.copyDocument.bind(this));
-    app.post('/:db', this.createDocument.bind(this));
+    app.post('/:db', express.json(), this.createDocument.bind(this));
 
-    // Attachment operations
-    app.put('/:db/:docid/:attname', this.putAttachment.bind(this));
+    // Attachment operations - use raw parser for binary data
+    app.put('/:db/:docid/:attname', express.raw({ type: '*/*' }), this.putAttachment.bind(this));
     app.get('/:db/:docid/:attname', this.getAttachment.bind(this));
     app.delete('/:db/:docid/:attname', this.deleteAttachment.bind(this));
     app.head('/:db/:docid/:attname', this.headAttachment.bind(this));

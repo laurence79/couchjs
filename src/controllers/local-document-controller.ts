@@ -1,4 +1,4 @@
-import { Request, Response, Application } from 'express';
+import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 
 export class LocalDocumentController {
@@ -8,9 +8,9 @@ export class LocalDocumentController {
   ) {}
 
   apply(app: Application): void {
-    // Local document endpoints
+    // Local document endpoints - use JSON parser
     app.get('/:db/_local/:docid', this.getLocalDocument.bind(this));
-    app.put('/:db/_local/:docid', this.createOrUpdateLocalDocument.bind(this));
+    app.put('/:db/_local/:docid', express.json(), this.createOrUpdateLocalDocument.bind(this));
     app.delete('/:db/_local/:docid', this.deleteLocalDocument.bind(this));
   }
 

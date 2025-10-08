@@ -22,15 +22,15 @@ export class Database {
   /**
    * Get the document store (for internal use)
    */
-  getDocumentStore(): DocumentStore {
+  public getDocumentStore(): DocumentStore {
     return this.documentStore;
   }
 
-  getName(): string {
+  public getName(): string {
     return this.name;
   }
 
-  getInfo(): CouchDatabaseInfo {
+  public getInfo(): CouchDatabaseInfo {
     const docCount = this.documentStore.getDocumentCount();
     const docDelCount = this.documentStore.getDeletedDocumentCount();
     const updateSeq = this.documentStore.getUpdateSeq();
@@ -52,11 +52,11 @@ export class Database {
 
   // ========== Document Operations ==========
 
-  createDocument(doc: CouchDocument, docId?: string): CouchResponse {
+  public createDocument(doc: CouchDocument, docId?: string): CouchResponse {
     return this.documentStore.createDocument(doc, docId);
   }
 
-  getDocument(id: string, includeConflicts: boolean = false): CouchDocument | null {
+  public getDocument(id: string, includeConflicts: boolean = false): CouchDocument | null {
     const doc = this.documentStore.getDocument(id);
     if (!doc) {
       return null;
@@ -78,21 +78,21 @@ export class Database {
     return result;
   }
 
-  updateDocument(id: string, doc: CouchDocument, rev?: string): CouchResponse {
+  public updateDocument(id: string, doc: CouchDocument, rev?: string): CouchResponse {
     return this.documentStore.updateDocument(id, doc, rev);
   }
 
-  deleteDocument(id: string, rev?: string): CouchResponse {
+  public deleteDocument(id: string, rev?: string): CouchResponse {
     return this.documentStore.deleteDocument(id, rev);
   }
 
-  getAllDocuments(): CouchDocument[] {
+  public getAllDocuments(): CouchDocument[] {
     return this.documentStore.getAllDocuments();
   }
 
   // ========== Bulk Operations ==========
 
-  bulkDocs(docs: CouchDocument[], options: { new_edits?: boolean } = { new_edits: true }): CouchBulkResponse {
+  public bulkDocs(docs: CouchDocument[], options: { new_edits?: boolean } = { new_edits: true }): CouchBulkResponse {
     const results: Array<{
       id: string;
       rev?: string;
@@ -130,11 +130,11 @@ export class Database {
 
   // ========== Querying ==========
 
-  allDocs(options: QueryOptions = {}): CouchViewResponse {
+  public allDocs(options: QueryOptions = {}): CouchViewResponse {
     return this.queryDocuments(options);
   }
 
-  queryDocuments(options: QueryOptions = {}): CouchViewResponse {
+  public queryDocuments(options: QueryOptions = {}): CouchViewResponse {
     const allDocs = this.documentStore.getAllDocuments();
     
     // Apply filtering
@@ -186,7 +186,7 @@ export class Database {
 
   // ========== Design Documents & Views ==========
 
-  getDesignDocument(designDocId: string): DesignDocument | null {
+  public getDesignDocument(designDocId: string): DesignDocument | null {
     const doc = this.documentStore.getDocument(designDocId);
     if (!doc || !designDocId.startsWith('_design/')) {
       return null;
@@ -194,7 +194,7 @@ export class Database {
     return doc as DesignDocument;
   }
 
-  queryView(designDocId: string, viewName: string, options: ViewOptions = {}): ViewResponse {
+  public queryView(designDocId: string, viewName: string, options: ViewOptions = {}): ViewResponse {
     return this.viewEngine.queryView(designDocId, viewName, options);
   }
 
@@ -203,21 +203,21 @@ export class Database {
   /**
    * Get the changes feed for pub/sub functionality
    */
-  getChangesFeed(): ChangesFeed {
+  public getChangesFeed(): ChangesFeed {
     return this.documentStore.getChangesFeed();
   }
 
   /**
    * Get changes since a sequence number (alias for getChanges)
    */
-  changes(options: ChangesOptions = {}): ChangesResponse {
+  public changes(options: ChangesOptions = {}): ChangesResponse {
     return this.getChanges(options);
   }
 
   /**
    * Get changes since a sequence number
    */
-  getChanges(options: ChangesOptions = {}): ChangesResponse {
+  public getChanges(options: ChangesOptions = {}): ChangesResponse {
     const changes = this.documentStore.getChangesFeed().getChanges(options);
     
     // Add conflicts to documents if requested
@@ -237,19 +237,19 @@ export class Database {
 
   // ========== Attachments ==========
 
-  addAttachment(docId: string, attachmentName: string, data: Buffer, contentType: string, rev?: string): CouchResponse {
+  public addAttachment(docId: string, attachmentName: string, data: Buffer, contentType: string, rev?: string): CouchResponse {
     return this.documentStore.addAttachment(docId, attachmentName, data, contentType, rev);
   }
 
-  getAttachment(docId: string, attachmentName: string): { data: Buffer; contentType: string; length: number } | null {
+  public getAttachment(docId: string, attachmentName: string): { data: Buffer; contentType: string; length: number } | null {
     return this.documentStore.getAttachment(docId, attachmentName);
   }
 
-  deleteAttachment(docId: string, attachmentName: string, rev?: string): CouchResponse {
+  public deleteAttachment(docId: string, attachmentName: string, rev?: string): CouchResponse {
     return this.documentStore.deleteAttachment(docId, attachmentName, rev);
   }
 
-  getAttachmentInfo(docId: string, attachmentName: string): { contentType: string; length: number } | null {
+  public getAttachmentInfo(docId: string, attachmentName: string): { contentType: string; length: number } | null {
     return this.documentStore.getAttachmentInfo(docId, attachmentName);
   }
 
@@ -258,14 +258,14 @@ export class Database {
   /**
    * Replicate a document (used by replication system)
    */
-  replicateDocument(doc: CouchDocument, options: { new_edits?: boolean } = {}): CouchResponse {
+  public replicateDocument(doc: CouchDocument, options: { new_edits?: boolean } = {}): CouchResponse {
     return this.documentStore.replicateDocument(doc, options);
   }
 
   /**
    * Get a document including deleted ones (used by replication)
    */
-  getDocumentIncludingDeleted(id: string): CouchDocument | null {
+  public getDocumentIncludingDeleted(id: string): CouchDocument | null {
     const doc = this.documentStore.getDocumentIncludingDeleted(id);
     return doc || null;
   }
@@ -275,14 +275,14 @@ export class Database {
   /**
    * Get the conflict resolver (for testing/debugging)
    */
-  getConflictResolver(): any {
+  public getConflictResolver(): any {
     return this.documentStore.getConflictResolver();
   }
 
   /**
    * Resolve a conflict for a document
    */
-  resolveConflict(docId: string, winningRev: string, resolvedDoc?: CouchDocument, deleted: boolean = false): any {
+  public resolveConflict(docId: string, winningRev: string, resolvedDoc?: CouchDocument, deleted: boolean = false): any {
     const resolution = this.documentStore.getConflictResolver().resolveConflict(docId, winningRev, resolvedDoc, deleted);
     // Return a CouchResponse-like object
     return {
@@ -295,21 +295,21 @@ export class Database {
   /**
    * Get a conflicting document by revision
    */
-  getConflictingDoc(docId: string, rev: string): CouchDocument | null {
+  public getConflictingDoc(docId: string, rev: string): CouchDocument | null {
     return this.documentStore.getConflictResolver().getConflictingDoc(docId, rev);
   }
 
   /**
    * Get all conflicting documents for a document ID
    */
-  getAllConflictingDocs(docId: string): CouchDocument[] {
+  public getAllConflictingDocs(docId: string): CouchDocument[] {
     return this.documentStore.getConflictResolver().getAllConflictingDocs(docId);
   }
 
   // ========== Lifecycle Management ==========
 
-  async [Symbol.asyncDispose](): Promise<void> {
-    this.viewEngine.clear();
-    await this.documentStore[Symbol.asyncDispose]();
+  public [Symbol.dispose](): void {
+    this.viewEngine[Symbol.dispose]();
+    this.documentStore[Symbol.dispose]();
   }
 }

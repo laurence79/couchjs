@@ -1,4 +1,4 @@
-import { Request, Response, Application } from 'express';
+import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 import { DesignDocument, ViewOptions } from '../types.js';
 
@@ -8,9 +8,9 @@ export class DesignDocumentController {
   ) {}
 
   apply(app: Application): void {
-    // Design document operations
+    // Design document operations - use JSON parser
     app.get('/:db/_design/:ddoc', this.getDesignDocument.bind(this));
-    app.put('/:db/_design/:ddoc', this.createOrUpdateDesignDocument.bind(this));
+    app.put('/:db/_design/:ddoc', express.json(), this.createOrUpdateDesignDocument.bind(this));
     app.delete('/:db/_design/:ddoc', this.deleteDesignDocument.bind(this));
     
     // View operations

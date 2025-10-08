@@ -182,9 +182,9 @@ export class ViewEngine {
   }
 
   /**
-   * Clear all view indexes
+   * Dispose of the view engine and clean up resources
    */
-  clear(): void {
+  [Symbol.dispose](): void {
     // Unsubscribe from changes feed
     if (this.changeSubscriptionId) {
       this.documentStore.getChangesFeed().unsubscribe(this.changeSubscriptionId);
