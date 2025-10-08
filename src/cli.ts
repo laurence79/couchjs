@@ -28,8 +28,5 @@ async function main() {
   console.log('Press Ctrl+C to stop the server');
 }
 
-// Only run main if this file is executed directly
-// For CommonJS compatibility, we'll use a different approach
-if (typeof require !== 'undefined' && require.main === module) {
-  main().catch(console.error);
-}
+// Run main when executed directly
+main().catch(console.error);
