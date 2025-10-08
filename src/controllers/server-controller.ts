@@ -19,6 +19,9 @@ export class ServerController {
     // UUID generation endpoint
     app.get('/_uuids', this.getUuids.bind(this));
     
+    // Database info batch endpoint - use JSON parser
+    app.post('/_dbs_info', express.json(), this.getDbsInfo.bind(this));
+    
     // Cluster endpoints (single-node stubs for Fauxton compatibility)
     app.get('/_membership', this.getMembership.bind(this));
     app.get('/_cluster_setup', this.getClusterSetup.bind(this));
@@ -76,6 +79,38 @@ export class ServerController {
     res.json({
       state: 'single_node_enabled'
     });
+  }
+
+  getDbsInfo(req: Request, res: Response): void {
+    // Get database names from the request body
+    const { keys } = req.body;
+    
+    if (!Array.isArray(keys)) {
+      res.status(400).json({
+        error: 'bad_request',
+        reason: 'keys must be an array of database names'
+      });
+      return;
+    }
+
+    // Get info for each requested database
+    const dbInfos = keys.map(dbName => {
+      const database = this.databaseManager.getDatabase(dbName);
+      
+      if (!database) {
+        return {
+          key: dbName,
+          error: 'not_found'
+        };
+      }
+
+      return {
+        key: dbName,
+        info: database.getInfo()
+      };
+    });
+
+    res.json(dbInfos);
   }
 
   resetServer(req: Request, res: Response): void {

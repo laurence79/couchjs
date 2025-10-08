@@ -360,4 +360,12 @@ export class CouchDBClient {
     return this.request('GET', '/_uuids', undefined, { count: count.toString() });
   }
 
+  /**
+   * Get information for multiple databases in a single request
+   * @param databaseNames Array of database names to get info for
+   */
+  async getDbsInfo(databaseNames: string[]): Promise<Array<{ key: string; info?: any; error?: string }>> {
+    return this.request('POST', '/_dbs_info', { keys: databaseNames });
+  }
+
 }
