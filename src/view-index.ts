@@ -162,7 +162,10 @@ export class ViewIndex {
       
       // Create emit function that collects results
       const emit = (key: any, value: any) => {
-        emittedResults.push({ key, value });
+        // CouchDB converts undefined to null since undefined cannot be represented in JSON
+        const normalizedKey = key === undefined ? null : key;
+        const normalizedValue = value === undefined ? null : value;
+        emittedResults.push({ key: normalizedKey, value: normalizedValue });
       };
       
       // Execute the map function with emit available
@@ -212,17 +215,19 @@ export class ViewIndex {
       }
       
       const groupKeyStr = JSON.stringify(groupKey);
-      if (!groups.has(groupKeyStr)) {
-        groups.set(groupKeyStr, []);
+      // Handle case where JSON.stringify returns undefined
+      const safeGroupKeyStr = groupKeyStr === undefined ? 'undefined' : groupKeyStr;
+      if (!groups.has(safeGroupKeyStr)) {
+        groups.set(safeGroupKeyStr, []);
       }
-      groups.get(groupKeyStr)!.push(entry);
+      groups.get(safeGroupKeyStr)!.push(entry);
     }
     
     // Reduce each group
     const reducedResults: ViewIndexEntry[] = [];
     
     for (const [groupKeyStr, groupEntries] of groups) {
-      const groupKey = JSON.parse(groupKeyStr);
+      const groupKey = groupKeyStr === 'undefined' ? undefined : JSON.parse(groupKeyStr);
       const keys = groupEntries.map(e => e.key);
       const values = groupEntries.map(e => e.value);
       
@@ -247,28 +252,74 @@ export class ViewIndex {
     // Extract the function body from the function declaration
     const functionBody = mapSource.replace(/^function\s*\([^)]*\)\s*\{/, '').replace(/\}$/, '');
     
+    // CouchDB provides helper functions (log) in the JavaScript query server for map functions
+    const helperFunctions = `
+      function log(message) {
+        console.log(message);
+      }
+    `;
+    
     // Create a function that accepts both doc and emit
-    return new Function('doc', 'emit', functionBody) as (doc: CouchDocument, emit: (key: any, value: any) => void) => any;
+    return new Function('doc', 'emit', helperFunctions + functionBody) as (doc: CouchDocument, emit: (key: any, value: any) => void) => any;
   }
 
   private createReduceFunction(reduceSource: string): (keys: any[], values: any[], rereduce: boolean) => any {
+    // Handle built-in functions (only underscore-prefixed versions)
+    if (reduceSource === '_sum') {
+      return (keys: any[], values: any[], rereduce: boolean) => {
+        if (rereduce) {
+          return values.reduce((a: number, b: number) => a + b, 0);
+        } else {
+          return values.reduce((a: number, b: number) => a + b, 0);
+        }
+      };
+    }
+    
+    if (reduceSource === '_count') {
+      return (keys: any[], values: any[], rereduce: boolean) => {
+        if (rereduce) {
+          return values.reduce((a: number, b: number) => a + b, 0);
+        } else {
+          return values.length;
+        }
+      };
+    }
+    
+    if (reduceSource === '_stats') {
+      return (keys: any[], values: any[], rereduce: boolean) => {
+        if (rereduce) {
+          return values.reduce((acc: any, stats: any) => {
+            return {
+              sum: acc.sum + stats.sum,
+              count: acc.count + stats.count,
+              min: Math.min(acc.min, stats.min),
+              max: Math.max(acc.max, stats.max),
+              sumsqr: acc.sumsqr + stats.sumsqr
+            };
+          }, { sum: 0, count: 0, min: Infinity, max: -Infinity, sumsqr: 0 });
+        } else {
+          return {
+            sum: values.reduce((a: number, b: number) => a + b, 0),
+            count: values.length,
+            min: Math.min(...values),
+            max: Math.max(...values),
+            sumsqr: values.reduce((a: number, b: number) => a + b * b, 0)
+          };
+        }
+      };
+    }
+
+    // Handle custom reduce functions
     const functionBody = reduceSource.replace(/^function\s*\([^)]*\)\s*\{/, '').replace(/\}$/, '');
 
+    // CouchDB provides helper functions (sum, log) in the JavaScript query server for custom reduce functions
+    // See: https://docs.couchdb.org/en/stable/ddocs/views/intro.html#reduce-rereduce
     const helperFunctions = `
       function sum(values) {
-        return values.reduce((a, b) => a + b, 0);
+        return values.reduce(function(a, b) { return a + b; }, 0);
       }
-      function count(values) {
-        return values.length;
-      }
-      function stats(values) {
-        return {
-          sum: sum(values),
-          count: count(values),
-          min: Math.min(...values),
-          max: Math.max(...values),
-          sumsqr: values.reduce((a, b) => a + b * b, 0)
-        };
+      function log(message) {
+        console.log(message);
       }
     `;
 

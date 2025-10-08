@@ -280,7 +280,7 @@ describe('CouchDB Server - Design Documents and Views', () => {
         views: {
           by_city: {
             map: 'function(doc) { if (doc.city) emit(doc.city, 1); }',
-            reduce: 'function(keys, values) { return sum(values); }'
+            reduce: 'function(keys, values, rereduce) { return sum(values); }'
           }
         }
       };
@@ -387,7 +387,7 @@ describe('CouchDB Server - Design Documents and Views', () => {
         views: {
           count_by_city: {
             map: 'function(doc) { if (doc.city) emit(doc.city, 1); }',
-            reduce: 'function(keys, values) { return sum(values); }'
+            reduce: 'function(keys, values, rereduce) { return sum(values); }'
           }
         }
       };
@@ -428,7 +428,7 @@ describe('CouchDB Server - Design Documents and Views', () => {
         views: {
           count_by_location: {
             map: 'function(doc) { if (doc.state && doc.city) emit([doc.state, doc.city], 1); }',
-            reduce: 'function(keys, values) { return sum(values); }'
+            reduce: 'function(keys, values, rereduce) { return sum(values); }'
           }
         }
       };
