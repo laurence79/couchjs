@@ -282,7 +282,14 @@ export class ReplicationTargetFactory {
         database: urlObj.pathname.substring(1) // Remove leading slash
       };
     } catch (error) {
-      throw new Error(`Invalid database URL: ${url}`);
+      // If URL parsing fails, assume it's a local database name (like CouchDB does)
+      // CouchDB accepts both full URLs and simple database names for local databases
+      return {
+        url: `http://localhost:5984/${url}`,
+        host: 'localhost',
+        port: 5984,
+        database: url
+      };
     }
   }
 }
