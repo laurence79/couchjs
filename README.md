@@ -141,8 +141,8 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | **Databases** ([docs](https://docs.couchdb.org/en/stable/api/database/index.html)) |
 | `/{db}` | Database CRUD (GET/PUT/DELETE/POST) | ✅ |
 | `/{db}/_all_docs` | All documents | ✅ |
-| `/{db}/_design_docs` | All design documents | ❌ |
-| `/{db}/_local_docs` | All local documents | ❌ |
+| `/{db}/_design_docs` | All design documents | ✅ |
+| `/{db}/_local_docs` | All local documents | ✅ |
 | `/{db}/_bulk_get` | Bulk get documents | ❌ |
 | `/{db}/_bulk_docs` | Bulk operations | ✅ |
 | `/{db}/_find` | Mango queries | ❌ |
@@ -173,7 +173,6 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/{db}/_design/{ddoc}/_nouveau/*` | Search (Java-based) | 🚫 |
 | **Local Documents** ([docs](https://docs.couchdb.org/en/stable/api/local/index.html)) |
 | `/{db}/_local/{docid}` | Local doc CRUD (GET/PUT/DELETE) | ✅ |
-| `/{db}/_local_docs` | List all local docs | ❌ |
 | **Partitioned Databases** ([docs](https://docs.couchdb.org/en/stable/api/partitioned-dbs/index.html)) |
 | `/{db}/_partition/*` | Partitioned database operations | 🚫 |
 | **Non-CouchDB Utilities** |

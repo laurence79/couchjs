@@ -63,6 +63,8 @@ export class DocumentController {
   apply(app: Application): void {
     // Document operations - use JSON parser for most routes
     app.get('/:db/_all_docs', express.json(), this.getAllDocs.bind(this));
+    app.get('/:db/_design_docs', express.json(), this.getDesignDocs.bind(this));
+    app.get('/:db/_local_docs', express.json(), this.getLocalDocs.bind(this));
     app.post('/:db/_bulk_docs', express.json(), this.bulkDocs.bind(this));
     app.head('/:db/:docid', this.headDocument.bind(this));
     app.get('/:db/:docid', this.getDocument.bind(this));
@@ -95,6 +97,60 @@ export class DocumentController {
       descending: req.query.descending === 'true',
       startkey: req.query.startkey,
       endkey: req.query.endkey,
+      limit: req.query.limit ? parseInt(req.query.limit as string) : undefined,
+      skip: req.query.skip ? parseInt(req.query.skip as string) : undefined,
+      key: req.query.key,
+      keys: req.query.keys ? JSON.parse(req.query.keys as string) : undefined
+    };
+
+    res.json(database.allDocs(options));
+  }
+
+  getDesignDocs(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const database = this.databaseManager.getDatabase(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Same query options as _all_docs but with design doc filtering
+    const options = {
+      include_docs: req.query.include_docs === 'true',
+      descending: req.query.descending === 'true',
+      startkey: req.query.startkey || '_design/',
+      endkey: req.query.endkey || '_design/\ufff0',
+      limit: req.query.limit ? parseInt(req.query.limit as string) : undefined,
+      skip: req.query.skip ? parseInt(req.query.skip as string) : undefined,
+      key: req.query.key,
+      keys: req.query.keys ? JSON.parse(req.query.keys as string) : undefined
+    };
+
+    res.json(database.allDocs(options));
+  }
+
+  getLocalDocs(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const database = this.databaseManager.getDatabase(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Same query options as _all_docs but with local doc filtering
+    const options = {
+      include_docs: req.query.include_docs === 'true',
+      descending: req.query.descending === 'true',
+      startkey: req.query.startkey || '_local/',
+      endkey: req.query.endkey || '_local/\ufff0',
       limit: req.query.limit ? parseInt(req.query.limit as string) : undefined,
       skip: req.query.skip ? parseInt(req.query.skip as string) : undefined,
       key: req.query.key,

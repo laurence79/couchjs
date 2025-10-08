@@ -316,6 +316,13 @@ export class CouchDBClient {
   }
 
   /**
+   * Create a local document (alias for createOrUpdateLocalDocument without rev)
+   */
+  async createLocalDocument(dbName: string, docId: string, doc: any): Promise<any> {
+    return this.createOrUpdateLocalDocument(dbName, docId, doc);
+  }
+
+  /**
    * Delete a local document
    */
   async deleteLocalDocument(dbName: string, docId: string, rev: string): Promise<any> {
@@ -366,6 +373,20 @@ export class CouchDBClient {
    */
   async getDbsInfo(databaseNames: string[]): Promise<Array<{ key: string; info?: any; error?: string }>> {
     return this.request('POST', '/_dbs_info', { keys: databaseNames });
+  }
+
+  /**
+   * Get all design documents in a database
+   */
+  async getDesignDocs(name: string, options: QueryOptions = {}): Promise<CouchViewResponse> {
+    return this.request('GET', `/${name}/_design_docs`, undefined, options as any);
+  }
+
+  /**
+   * Get all local documents in a database
+   */
+  async getLocalDocs(name: string, options: QueryOptions = {}): Promise<CouchViewResponse> {
+    return this.request('GET', `/${name}/_local_docs`, undefined, options as any);
   }
 
 }
