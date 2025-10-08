@@ -181,7 +181,7 @@ export class Database {
     }));
 
     return {
-      total_rows: filtered.length,
+      total_rows: allDocs.length, // Total docs in DB, not filtered count
       offset: skip,
       rows
     };
