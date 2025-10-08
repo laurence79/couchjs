@@ -1,5 +1,6 @@
 import { CouchDBServer } from '../server.js';
 import { CouchDBClient } from '../client.js';
+import { waitFor } from './helpers.js';
 
 // Helper function to create a server with a free port
 async function createTestServer(): Promise<{ server: CouchDBServer; port: number }> {
@@ -46,6 +47,7 @@ describe('CouchDB Server - Replication', () => {
 
   test('should actually replicate documents between databases', async () => {
     const { server, port } = await createTestServer();
+    const client = new CouchDBClient(`http://localhost:${port}`);
     
     // Create source and target databases
     await fetch(`http://localhost:${port}/source`, { method: 'PUT' });
@@ -77,13 +79,8 @@ describe('CouchDB Server - Replication', () => {
     
     expect(replicateResponse.ok).toBe(true);
     
-    // Wait a bit for replication to complete
-    await new Promise(resolve => setTimeout(resolve, 100));
-    
-    // Check that the document was replicated to the target
-    const getResponse = await fetch(`http://localhost:${port}/target/test-doc`);
-    expect(getResponse.ok).toBe(true);
-    const replicatedDoc = await getResponse.json();
+    // One-time replication completes before returning
+    const replicatedDoc = await client.getDocument('target', 'test-doc');
     expect(replicatedDoc.name).toBe('Test Document');
     expect(replicatedDoc.value).toBe(42);
     
@@ -109,6 +106,7 @@ describe('CouchDB Server - Replication', () => {
 
   test('should replicate between two local databases on same server', async () => {
     const { server, port } = await createTestServer();
+    const client = new CouchDBClient(`http://localhost:${port}`);
     
     try {
       // Create two databases on the same server
@@ -141,19 +139,12 @@ describe('CouchDB Server - Replication', () => {
       
       expect(replicateResponse.ok).toBe(true);
       
-      // Wait for replication to complete
-      await new Promise(resolve => setTimeout(resolve, 200));
-      
-      // Check that documents were replicated to db2
-      const getDoc1Response = await fetch(`http://localhost:${port}/db2/doc1`);
-      expect(getDoc1Response.ok).toBe(true);
-      const doc1 = await getDoc1Response.json();
+      // One-time replication completes before returning
+      const doc1 = await client.getDocument('db2', 'doc1');
       expect(doc1.name).toBe('Document 1');
       expect(doc1.value).toBe(100);
       
-      const getDoc2Response = await fetch(`http://localhost:${port}/db2/doc2`);
-      expect(getDoc2Response.ok).toBe(true);
-      const doc2 = await getDoc2Response.json();
+      const doc2 = await client.getDocument('db2', 'doc2');
       expect(doc2.name).toBe('Document 2');
       expect(doc2.value).toBe(200);
       
@@ -191,13 +182,9 @@ describe('CouchDB Server - Replication', () => {
       
       expect(replicateResponse.ok).toBe(true);
       
-      // Wait for replication to complete
-      await new Promise(resolve => setTimeout(resolve, 200));
-      
-      // Check that the document was replicated to the remote database
-      const getResponse = await fetch(`http://localhost:${targetServer.port}/remote/test-doc`);
-      expect(getResponse.ok).toBe(true);
-      const replicatedDoc = await getResponse.json();
+      // One-time replication completes before returning, no need to wait
+      const targetClient = new CouchDBClient(`http://localhost:${targetServer.port}`);
+      const replicatedDoc = await targetClient.getDocument('remote', 'test-doc');
       expect(replicatedDoc.name).toBe('Local Document');
       expect(replicatedDoc.value).toBe(42);
       
@@ -236,13 +223,9 @@ describe('CouchDB Server - Replication', () => {
       
       expect(replicateResponse.ok).toBe(true);
       
-      // Wait for replication to complete
-      await new Promise(resolve => setTimeout(resolve, 200));
-      
-      // Check that the document was replicated to the local database
-      const getResponse = await fetch(`http://localhost:${targetServer.port}/local/test-doc`);
-      expect(getResponse.ok).toBe(true);
-      const replicatedDoc = await getResponse.json();
+      // One-time replication completes before returning, no need to wait
+      const targetClient = new CouchDBClient(`http://localhost:${targetServer.port}`);
+      const replicatedDoc = await targetClient.getDocument('local', 'test-doc');
       expect(replicatedDoc.name).toBe('Remote Document');
       expect(replicatedDoc.value).toBe(84);
       
