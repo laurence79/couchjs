@@ -389,4 +389,13 @@ export class CouchDBClient {
     return this.request('GET', `/${name}/_local_docs`, undefined, options as any);
   }
 
+  /**
+   * Bulk get documents by ID and optional revision
+   * @param dbName Database name
+   * @param docs Array of {id, rev?} objects
+   */
+  async bulkGet(dbName: string, docs: Array<{ id: string; rev?: string }>): Promise<any> {
+    return this.request('POST', `/${dbName}/_bulk_get`, { docs });
+  }
+
 }

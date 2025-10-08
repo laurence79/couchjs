@@ -143,7 +143,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/{db}/_all_docs` | All documents | ✅ |
 | `/{db}/_design_docs` | All design documents | ✅ |
 | `/{db}/_local_docs` | All local documents | ✅ |
-| `/{db}/_bulk_get` | Bulk get documents | ❌ |
+| `/{db}/_bulk_get` | Bulk get documents | ✅ |
 | `/{db}/_bulk_docs` | Bulk operations | ✅ |
 | `/{db}/_find` | Mango queries | ❌ |
 | `/{db}/_index` | Manage Mango indexes | ❌ |

@@ -65,6 +65,7 @@ export class DocumentController {
     app.get('/:db/_all_docs', express.json(), this.getAllDocs.bind(this));
     app.get('/:db/_design_docs', express.json(), this.getDesignDocs.bind(this));
     app.get('/:db/_local_docs', express.json(), this.getLocalDocs.bind(this));
+    app.post('/:db/_bulk_get', express.json(), this.bulkGet.bind(this));
     app.post('/:db/_bulk_docs', express.json(), this.bulkDocs.bind(this));
     app.head('/:db/:docid', this.headDocument.bind(this));
     app.get('/:db/:docid', this.getDocument.bind(this));
@@ -158,6 +159,76 @@ export class DocumentController {
     };
 
     res.json(database.allDocs(options));
+  }
+
+  bulkGet(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const database = this.databaseManager.getDatabase(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Check read access
+    if (!this.checkDatabaseAccess(dbName, req, res, false)) return;
+
+    const { docs } = req.body;
+
+    if (!Array.isArray(docs)) {
+      res.status(400).json({
+        error: 'bad_request',
+        reason: 'docs must be an array'
+      });
+      return;
+    }
+
+    // Fetch each requested document
+    const results = docs.map(docRequest => {
+      const { id, rev } = docRequest;
+      const doc = database.getDocument(id);
+
+      if (!doc) {
+        return {
+          id,
+          docs: [{
+            error: {
+              id,
+              rev: rev || 'undefined',
+              error: 'not_found',
+              reason: 'missing'
+            }
+          }]
+        };
+      }
+
+      // If a specific revision is requested, check if it matches
+      if (rev && doc._rev !== rev) {
+        return {
+          id,
+          docs: [{
+            error: {
+              id,
+              rev,
+              error: 'not_found',
+              reason: 'missing'
+            }
+          }]
+        };
+      }
+
+      return {
+        id,
+        docs: [{
+          ok: doc
+        }]
+      };
+    });
+
+    res.json({ results });
   }
 
   bulkDocs(req: Request, res: Response): void {
