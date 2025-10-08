@@ -11,6 +11,7 @@ import { ConflictResolver } from './conflict-resolver.js';
 export class DocumentStore {
   private documents: Map<string, CouchDocument> = new Map();
   private updateSeq: number = 0;
+  private purgeSeq: number = 0;
   private changesFeed: ChangesFeed = new ChangesFeed();
   private conflictResolver: ConflictResolver = new ConflictResolver();
 
@@ -500,6 +501,57 @@ export class DocumentStore {
       .digest('hex');
     
     return `${revNum}-${hash}`;
+  }
+
+  /**
+   * Purge documents permanently from the database
+   * This removes documents entirely, including from the changes feed
+   * Purged documents do NOT replicate
+   */
+  public purgeDocuments(docRevs: Record<string, string[]>, viewEngine?: any): { purge_seq: number | null; purged: Record<string, string[]> } {
+    const purged: Record<string, string[]> = {};
+
+    for (const [docId, revs] of Object.entries(docRevs)) {
+      const doc = this.documents.get(docId);
+      
+      if (!doc) {
+        // Document doesn't exist, can't purge
+        continue;
+      }
+
+      // Check if any of the requested revisions match the current document
+      const purgedRevs: string[] = [];
+      for (const rev of revs) {
+        if (doc._rev === rev) {
+          // Permanently remove the document
+          this.documents.delete(docId);
+          
+          // Remove all conflict revisions for this document
+          this.conflictResolver.removeAllConflicts(docId);
+          
+          // Remove from changes feed (purge doesn't create a change event)
+          this.changesFeed.purgeDocument(docId);
+          
+          // Remove from view indexes
+          if (viewEngine) {
+            viewEngine.removeDocument(docId);
+          }
+          
+          purgedRevs.push(rev);
+          break; // Can only purge once per document
+        }
+      }
+
+      if (purgedRevs.length > 0) {
+        purged[docId] = purgedRevs;
+        this.purgeSeq++;
+      }
+    }
+
+    return {
+      purge_seq: this.purgeSeq > 0 ? this.purgeSeq : null,
+      purged
+    };
   }
 
   /**

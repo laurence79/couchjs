@@ -398,4 +398,13 @@ export class CouchDBClient {
     return this.request('POST', `/${dbName}/_bulk_get`, { docs });
   }
 
+  /**
+   * Purge documents permanently from the database
+   * @param dbName Database name
+   * @param docRevs Object mapping document IDs to arrays of revisions to purge
+   */
+  async purgeDocuments(dbName: string, docRevs: Record<string, string[]>): Promise<any> {
+    return this.request('POST', `/${dbName}/_purge`, docRevs);
+  }
+
 }

@@ -201,6 +201,12 @@ export class Database {
     return this.viewEngine.queryView(designDocId, viewName, options);
   }
 
+  // ========== Purge ==========
+
+  public purgeDocuments(docRevs: Record<string, string[]>): { purge_seq: number | null; purged: Record<string, string[]> } {
+    return this.documentStore.purgeDocuments(docRevs, this.viewEngine);
+  }
+
   // ========== Changes Feed ==========
 
   /**

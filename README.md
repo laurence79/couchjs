@@ -153,7 +153,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/{db}/_ensure_full_commit` | Ensure commit | ✅ |
 | `/{db}/_view_cleanup` | Cleanup views | 🚫 |
 | `/{db}/_security` | Security settings (GET/PUT) | ✅ |
-| `/{db}/_purge` | Purge documents | ❌ |
+| `/{db}/_purge` | Purge documents | ✅ |
 | `/{db}/_missing_revs` | Find missing revisions | ❌ |
 | `/{db}/_revs_diff` | Revision differences (replication protocol) | ✅ |
 | `/{db}/_revs_limit` | Revision limit | ❌ |

@@ -247,6 +247,14 @@ export class ChangesFeed {
   }
 
   /**
+   * Purge all changes for a document (used when document is permanently purged)
+   */
+  public purgeDocument(docId: string): void {
+    // Remove all change events for this document
+    this.changeEvents = this.changeEvents.filter(change => change.id !== docId);
+  }
+
+  /**
    * Dispose of all resources
    */
   [Symbol.dispose](): void {

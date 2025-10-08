@@ -21,6 +21,7 @@ export class DatabaseController {
     
     // Database maintenance endpoints
     app.post('/:db/_ensure_full_commit', express.json(), this.ensureFullCommit.bind(this));
+    app.post('/:db/_purge', express.json(), this.purgeDocuments.bind(this));
   }
 
   getAllDatabases(req: Request, res: Response): void {
@@ -132,5 +133,43 @@ export class DatabaseController {
       instance_start_time: this.startTime?.toISOString() || new Date().toISOString(),
       ok: true
     });
+  }
+
+  purgeDocuments(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const database = this.databaseManager.getDatabase(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return;
+    }
+
+    // Check write access
+    if (this.authMiddleware && req.userCtx) {
+      const hasAccess = this.authMiddleware.checkDatabaseAccess(dbName, req.userCtx, true);
+      if (!hasAccess) {
+        res.status(403).json({
+          error: 'forbidden',
+          reason: 'You are not authorized to access this database.'
+        });
+        return;
+      }
+    }
+
+    const docRevs = req.body;
+
+    if (!docRevs || typeof docRevs !== 'object' || Array.isArray(docRevs)) {
+      res.status(400).json({
+        error: 'bad_request',
+        reason: 'Request body must be an object mapping document IDs to revision arrays'
+      });
+      return;
+    }
+
+    const result = database.purgeDocuments(docRevs);
+    res.json(result);
   }
 }

@@ -173,6 +173,10 @@ export class ConflictResolver {
   /**
    * Clear all conflicts
    */
+  removeAllConflicts(docId: string): void {
+    this.conflicts.delete(docId);
+  }
+
   clear(): void {
     this.conflicts.clear();
   }
