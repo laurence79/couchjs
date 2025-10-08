@@ -1,11 +1,45 @@
 import { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
-import { CouchDocument } from '../types.js';
+import { InMemoryDatabase } from '../database.js';
+import { CouchDocument, DesignDocument, CouchResponse } from '../types.js';
 
 export class DocumentController {
   constructor(
     private databaseManager: DatabaseManager
   ) {}
+
+  /**
+   * Helper method to get database and handle 404 response
+   */
+  private getDatabaseOr404(dbName: string, res: Response): InMemoryDatabase | null {
+    const database = this.databaseManager.getDatabase(dbName);
+    
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'no_db_file'
+      });
+      return null;
+    }
+    
+    return database;
+  }
+
+  /**
+   * Helper method to handle document operation result and send response
+   */
+  private handleDocumentResult(result: CouchResponse, res: Response, location?: string): void {
+    if (result.ok) {
+      if (location) {
+        res.set('Location', location);
+      }
+      res.status(201).json(result);
+    } else {
+      const status = result.error === 'not_found' ? 404 : 
+                    result.error === 'conflict' ? 409 : 500;
+      res.status(status).json(result);
+    }
+  }
 
   apply(app: Application): void {
     // Document operations
@@ -136,22 +170,16 @@ export class DocumentController {
   createOrUpdateDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const docId = req.params.docid;
-    const database = this.databaseManager.getDatabase(dbName);
+    const database = this.getDatabaseOr404(dbName, res);
     
-    if (!database) {
-      res.status(404).json({
-        error: 'not_found',
-        reason: 'no_db_file'
-      });
-      return;
-    }
+    if (!database) return;
 
     const doc: CouchDocument = req.body;
     const rev = req.query.rev as string;
 
     // Check if document exists
     const existingDoc = database.getDocument(docId);
-    let result: any;
+    let result: CouchResponse;
 
     if (existingDoc) {
       // Document exists, update it
@@ -161,13 +189,7 @@ export class DocumentController {
       result = database.createDocument(doc, docId);
     }
     
-    if (result.ok) {
-      res.status(201).json(result);
-    } else {
-      const status = result.error === 'not_found' ? 404 : 
-                    result.error === 'conflict' ? 409 : 500;
-      res.status(status).json(result);
-    }
+    this.handleDocumentResult(result, res);
   }
 
   deleteDocument(req: Request, res: Response): void {
@@ -198,15 +220,9 @@ export class DocumentController {
   copyDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const sourceDocId = req.params.docid;
-    const database = this.databaseManager.getDatabase(dbName);
+    const database = this.getDatabaseOr404(dbName, res);
     
-    if (!database) {
-      res.status(404).json({
-        error: 'not_found',
-        reason: 'no_db_file'
-      });
-      return;
-    }
+    if (!database) return;
 
     // Get the destination document ID from the Destination header
     const destination = req.headers.destination as string;
@@ -242,24 +258,11 @@ export class DocumentController {
       // If target revision is specified, it's an update operation
       if (targetRev) {
         const result = database.updateDocument(targetDocId, copiedDoc, targetRev);
-        if (result.ok) {
-          res.set('Location', `/${dbName}/${targetDocId}`);
-          res.status(201).json(result);
-        } else {
-          const status = result.error === 'not_found' ? 404 : 
-                        result.error === 'conflict' ? 409 : 500;
-          res.status(status).json(result);
-        }
+        this.handleDocumentResult(result, res, `/${dbName}/${targetDocId}`);
       } else {
         // Create new document
         const result = database.createDocument(copiedDoc, targetDocId);
-        if (result.ok) {
-          res.set('Location', `/${dbName}/${targetDocId}`);
-          res.status(201).json(result);
-        } else {
-          const status = result.error === 'conflict' ? 409 : 500;
-          res.status(status).json(result);
-        }
+        this.handleDocumentResult(result, res, `/${dbName}/${targetDocId}`);
       }
     } catch (error: any) {
       res.status(400).json({
@@ -271,25 +274,14 @@ export class DocumentController {
 
   createDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
-    const database = this.databaseManager.getDatabase(dbName);
+    const database = this.getDatabaseOr404(dbName, res);
     
-    if (!database) {
-      res.status(404).json({
-        error: 'not_found',
-        reason: 'no_db_file'
-      });
-      return;
-    }
+    if (!database) return;
 
     const doc: CouchDocument = req.body;
     const result = database.createDocument(doc);
     
-    if (result.ok) {
-      res.status(201).json(result);
-    } else {
-      const status = result.error === 'conflict' ? 409 : 500;
-      res.status(status).json(result);
-    }
+    this.handleDocumentResult(result, res);
   }
 
   // Attachment handlers

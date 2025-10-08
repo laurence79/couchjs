@@ -59,8 +59,12 @@ export class InMemoryDatabase {
       this.documents.set(id, newDoc);
       this.updateSeq++;
 
-      // Update view indexes
-      this.viewEngine.updateDocument(newDoc, this.updateSeq);
+      // Update view indexes - handle design documents specially
+      if (this.isDesignDocument(id)) {
+        this.viewEngine.updateDesignDocument(newDoc as DesignDocument, this.updateSeq, this.getAllDocuments());
+      } else {
+        this.viewEngine.updateDocument(newDoc, this.updateSeq);
+      }
 
       // Record the change
       this.changesFeed.recordChange(id, newDoc._rev!, false, newDoc, this.updateSeq);
@@ -134,8 +138,12 @@ export class InMemoryDatabase {
       this.documents.set(id, updatedDoc);
       this.updateSeq++;
 
-      // Update view indexes
-      this.viewEngine.updateDocument(updatedDoc, this.updateSeq);
+      // Update view indexes - handle design documents specially
+      if (this.isDesignDocument(id)) {
+        this.viewEngine.updateDesignDocument(updatedDoc as DesignDocument, this.updateSeq, this.getAllDocuments());
+      } else {
+        this.viewEngine.updateDocument(updatedDoc, this.updateSeq);
+      }
 
       // Record the change
       this.changesFeed.recordChange(id, updatedDoc._rev!, false, updatedDoc, this.updateSeq);
@@ -184,8 +192,12 @@ export class InMemoryDatabase {
       this.documents.set(id, deletedDoc);
       this.updateSeq++;
 
-      // Remove from view indexes
-      this.viewEngine.removeDocument(id);
+      // Remove from view indexes - handle design documents specially
+      if (this.isDesignDocument(id)) {
+        this.viewEngine.removeDesignDocument(id);
+      } else {
+        this.viewEngine.removeDocument(id);
+      }
 
       // Record the change
       this.changesFeed.recordChange(id, deletedDoc._rev!, true, undefined, this.updateSeq);
@@ -291,6 +303,10 @@ export class InMemoryDatabase {
     return `${this.updateSeq + 1}-${uuidv4().replace(/-/g, '')}`;
   }
 
+  private isDesignDocument(docId: string): boolean {
+    return docId.startsWith('_design/');
+  }
+
   changes(options: ChangesOptions = {}): ChangesResponse {
     const response = this.changesFeed.getChanges(options);
     
@@ -316,14 +332,6 @@ export class InMemoryDatabase {
     return response;
   }
 
-  // Utility methods for testing
-  clear(): void {
-    this.documents.clear();
-    this.updateSeq = 0;
-    this.viewEngine.clear();
-    this.changesFeed.clear();
-    this.conflictResolver.clear();
-  }
 
   getDocumentCount(): number {
     return this.documents.size;
@@ -333,6 +341,7 @@ export class InMemoryDatabase {
     return Array.from(this.documents.values()).filter(doc => !doc._deleted);
   }
 
+
   // Design document and view methods
   getDesignDocument(designDocId: string): DesignDocument | null {
     const doc = this.documents.get(designDocId);
@@ -340,63 +349,6 @@ export class InMemoryDatabase {
       return null;
     }
     return doc as DesignDocument;
-  }
-
-  createDesignDocument(designDoc: DesignDocument): CouchResponse {
-    if (!designDoc._id.startsWith('_design/')) {
-      return {
-        ok: false,
-        error: 'bad_request',
-        reason: 'Design document ID must start with _design/'
-      };
-    }
-
-    const result = this.createDocument(designDoc, designDoc._id);
-    
-    // Update view engine with the new design document
-    if (result.ok) {
-      this.viewEngine.updateDesignDocument(designDoc, this.updateSeq, this.getAllDocuments());
-    }
-    
-    return result;
-  }
-
-  updateDesignDocument(designDocId: string, designDoc: DesignDocument, rev?: string): CouchResponse {
-    if (!designDocId.startsWith('_design/')) {
-      return {
-        ok: false,
-        error: 'bad_request',
-        reason: 'Design document ID must start with _design/'
-      };
-    }
-
-    const result = this.updateDocument(designDocId, designDoc, rev);
-    
-    // Update view engine with the updated design document
-    if (result.ok) {
-      this.viewEngine.updateDesignDocument(designDoc, this.updateSeq, this.getAllDocuments());
-    }
-    
-    return result;
-  }
-
-  deleteDesignDocument(designDocId: string, rev?: string): CouchResponse {
-    if (!designDocId.startsWith('_design/')) {
-      return {
-        ok: false,
-        error: 'bad_request',
-        reason: 'Design document ID must start with _design/'
-      };
-    }
-
-    const result = this.deleteDocument(designDocId, rev);
-    
-    // Remove from view engine
-    if (result.ok) {
-      this.viewEngine.removeDesignDocument(designDocId);
-    }
-    
-    return result;
   }
 
   queryView(designDocId: string, viewName: string, options: ViewOptions = {}): ViewResponse {

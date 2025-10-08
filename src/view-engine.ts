@@ -8,6 +8,11 @@ export class ViewEngine {
    * Create or update a view index from a design document
    */
   updateDesignDocument(designDoc: DesignDocument, updateSeq: number, allDocuments?: CouchDocument[]): void {
+    // Handle case where views might be undefined
+    if (!designDoc.views || typeof designDoc.views !== 'object') {
+      return;
+    }
+    
     for (const [viewName, viewDef] of Object.entries(designDoc.views)) {
       const indexKey = `${designDoc._id}/${viewName}`;
       

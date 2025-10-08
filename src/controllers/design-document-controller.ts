@@ -45,6 +45,8 @@ export class DesignDocumentController {
   createOrUpdateDesignDocument(req: Request, res: Response): void {
     const dbName = req.params.db;
     const ddocId = `_design/${req.params.ddoc}`;
+    const requestDoc: DesignDocument = req.body;
+    
     const database = this.databaseManager.getDatabase(dbName);
     
     if (!database) {
@@ -56,9 +58,9 @@ export class DesignDocumentController {
     }
 
     const designDoc: DesignDocument = {
-      ...req.body,
+      ...requestDoc,
       _id: ddocId,
-      language: req.body.language || 'javascript'
+      language: requestDoc.language || 'javascript'
     };
 
     // Check if design document exists
@@ -67,10 +69,10 @@ export class DesignDocumentController {
 
     if (existing) {
       // Update existing
-      result = database.updateDesignDocument(ddocId, designDoc, req.query.rev as string);
+      result = database.updateDocument(ddocId, designDoc, req.query.rev as string);
     } else {
       // Create new
-      result = database.createDesignDocument(designDoc);
+      result = database.createDocument(designDoc, ddocId);
     }
 
     if (result.ok) {
@@ -93,7 +95,7 @@ export class DesignDocumentController {
       return;
     }
 
-    const result = database.deleteDesignDocument(ddocId, req.query.rev as string);
+    const result = database.deleteDocument(ddocId, req.query.rev as string);
     
     if (result.ok) {
       res.json(result);

@@ -75,6 +75,18 @@ export class CouchDBClient {
     return this.request('PUT', `/${dbName}/${docId}`, doc, queryParams);
   }
 
+  async createOrUpdateDocument(dbName: string, docId: string, doc: CouchDocument, rev?: string): Promise<CouchResponse> {
+    const queryParams = rev ? { rev } : undefined;
+    
+    // Use design document endpoint if this is a design document
+    if (docId.startsWith('_design/')) {
+      const designDocName = docId.replace('_design/', '');
+      return this.request('PUT', `/${dbName}/_design/${designDocName}`, doc, queryParams);
+    }
+    
+    return this.request('PUT', `/${dbName}/${docId}`, doc, queryParams);
+  }
+
   async deleteDocument(dbName: string, docId: string, rev?: string): Promise<CouchResponse> {
     const queryParams = rev ? { rev } : undefined;
     return this.request('DELETE', `/${dbName}/${docId}`, undefined, queryParams);
@@ -302,4 +314,5 @@ export class CouchDBClient {
   async deleteLocalDocument(dbName: string, docId: string, rev: string): Promise<any> {
     return this.request('DELETE', `/${dbName}/_local/${docId}?rev=${rev}`);
   }
+
 }

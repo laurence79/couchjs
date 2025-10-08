@@ -1,15 +1,25 @@
-import { InMemoryDatabase } from '../database.js';
+import { CouchDBServer } from '../server.js';
+import { CouchDBClient } from '../client.js';
 import { DesignDocument } from '../types.js';
 
-describe('InMemoryDatabase - Design Documents and Views', () => {
-  let db: InMemoryDatabase;
+describe('CouchDB Server - Design Documents and Views', () => {
+  let server: CouchDBServer;
+  let client: CouchDBClient;
+  let port: number;
 
-  beforeEach(() => {
-    db = new InMemoryDatabase('testdb');
+  beforeEach(async () => {
+    server = await CouchDBServer.start(0);
+    port = server.getPort();
+    client = new CouchDBClient(`http://localhost:${port}`);
+    await client.createDatabase('testdb');
+  });
+
+  afterEach(async () => {
+    await server[Symbol.asyncDispose]();
   });
 
   describe('Design Documents', () => {
-    test('should create design document', () => {
+    test('should create design document', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -20,27 +30,38 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      const result = db.createDesignDocument(designDoc);
+      const result = await client.createDocument('testdb', designDoc);
       
       expect(result.ok).toBe(true);
       expect(result.id).toBe('_design/test');
       expect(result.rev).toBeDefined();
     });
 
-    test('should reject design document with invalid ID', () => {
+    test('should create design document with valid structure', async () => {
       const designDoc: DesignDocument = {
-        _id: 'invalid',
+        _id: '_design/test', // This will be overridden by the URL path
         language: 'javascript',
-        views: {}
+        views: {
+          by_name: {
+            map: 'function(doc) { if (doc.name) emit(doc.name, doc.age); }'
+          }
+        }
       };
 
-      const result = db.createDesignDocument(designDoc);
+      // Use the design document endpoint directly
+      const response = await fetch(`http://localhost:${port}/testdb/_design/test`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(designDoc)
+      });
+      const result = await response.json();
       
-      expect(result.ok).toBe(false);
-      expect(result.error).toBe('bad_request');
+      expect(response.ok).toBe(true);
+      expect(result.ok).toBe(true);
+      expect(result.id).toBe('_design/test');
     });
 
-    test('should get design document', () => {
+    test('should get design document', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -51,15 +72,15 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const retrieved = db.getDesignDocument('_design/test');
+      await client.createDocument('testdb', designDoc);
+      const retrieved = await client.getDesignDocument('testdb', 'test');
       
       expect(retrieved).toBeDefined();
       expect(retrieved?._id).toBe('_design/test');
       expect(retrieved?.views.by_name).toBeDefined();
     });
 
-    test('should update design document', () => {
+    test('should update design document', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -70,7 +91,7 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      const createResult = db.createDesignDocument(designDoc);
+      const createResult = await client.createDocument('testdb', designDoc);
       
       const updatedDoc: DesignDocument = {
         _id: '_design/test',
@@ -86,39 +107,46 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      const updateResult = db.updateDesignDocument('_design/test', updatedDoc, createResult.rev);
+      const updateResult = await client.updateDocument('testdb', '_design/test', updatedDoc, createResult.rev);
       
       expect(updateResult.ok).toBe(true);
       expect(updateResult.rev).not.toBe(createResult.rev);
     });
 
-    test('should delete design document', () => {
+    test('should delete design document', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
         views: {}
       };
 
-      const createResult = db.createDesignDocument(designDoc);
-      const deleteResult = db.deleteDesignDocument('_design/test', createResult.rev);
+      const createResult = await client.createDocument('testdb', designDoc);
       
+      // Use the design document endpoint directly for deletion
+      const deleteResponse = await fetch(`http://localhost:${port}/testdb/_design/test?rev=${createResult.rev}`, {
+        method: 'DELETE'
+      });
+      const deleteResult = await deleteResponse.json();
+      
+      expect(deleteResponse.ok).toBe(true);
       expect(deleteResult.ok).toBe(true);
       
-      const retrieved = db.getDesignDocument('_design/test');
-      expect(retrieved).toBeNull();
+      // Verify the document is deleted by expecting a 404
+      await expect(client.getDesignDocument('testdb', 'test'))
+        .rejects.toThrow('404');
     });
   });
 
   describe('Views', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
       // Create test documents
-      db.createDocument({ name: 'Alice', age: 30, city: 'New York' }, 'alice');
-      db.createDocument({ name: 'Bob', age: 25, city: 'Boston' }, 'bob');
-      db.createDocument({ name: 'Charlie', age: 35, city: 'New York' }, 'charlie');
-      db.createDocument({ name: 'Diana', age: 28, city: 'Chicago' }, 'diana');
+      await client.createDocument('testdb', { _id: 'alice', name: 'Alice', age: 30, city: 'New York' });
+      await client.createDocument('testdb', { _id: 'bob', name: 'Bob', age: 25, city: 'Boston' });
+      await client.createDocument('testdb', { _id: 'charlie', name: 'Charlie', age: 35, city: 'New York' });
+      await client.createDocument('testdb', { _id: 'diana', name: 'Diana', age: 28, city: 'Chicago' });
     });
 
-    test('should query view with simple map function', () => {
+    test('should query view with simple map function', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -129,8 +157,8 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_name');
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_name');
       
       expect(result.total_rows).toBe(4);
       expect(result.rows).toHaveLength(4);
@@ -140,7 +168,7 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(names).toEqual(['Alice', 'Bob', 'Charlie', 'Diana']);
     });
 
-    test('should query view with key filtering', () => {
+    test('should query view with key filtering', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -151,15 +179,15 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_name', { key: 'Bob' });
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_name', { key: 'Bob' });
       
       expect(result.total_rows).toBe(1);
       expect(result.rows[0].key).toBe('Bob');
       expect(result.rows[0].value).toBe(25);
     });
 
-    test('should query view with range filtering', () => {
+    test('should query view with range filtering', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -170,8 +198,8 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_name', { 
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_name', { 
         startkey: 'Bob', 
         endkey: 'Charlie' 
       });
@@ -180,7 +208,7 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(result.rows.map((row: any) => row.key)).toEqual(['Bob', 'Charlie']);
     });
 
-    test('should query view with descending order', () => {
+    test('should query view with descending order', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -191,15 +219,15 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_name', { descending: true });
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_name', { descending: true });
       
       expect(result.total_rows).toBe(4);
       const names = result.rows.map((row: any) => row.key);
       expect(names).toEqual(['Diana', 'Charlie', 'Bob', 'Alice']);
     });
 
-    test('should query view with limit and skip', () => {
+    test('should query view with limit and skip', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -210,8 +238,8 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_name', { 
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_name', { 
         limit: 2, 
         skip: 1 
       });
@@ -222,7 +250,7 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(result.rows.map((row: any) => row.key)).toEqual(['Bob', 'Charlie']);
     });
 
-    test('should query view with include_docs', () => {
+    test('should query view with include_docs', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -233,8 +261,8 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_name', { 
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_name', { 
         include_docs: true,
         key: 'Alice'
       });
@@ -245,7 +273,7 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(result.rows[0].doc?.age).toBe(30);
     });
 
-    test('should query view with reduce function', () => {
+    test('should query view with reduce function', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -257,14 +285,14 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_city');
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_city');
       
       expect(result.total_rows).toBe(1);
       expect(result.rows[0].value).toBe(4); // Total count
     });
 
-    test('should handle view with complex map function', () => {
+    test('should handle view with complex map function', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -275,8 +303,8 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
-      const result = db.queryView('_design/test', 'by_city_and_age');
+      await client.createDocument('testdb', designDoc);
+      const result = await client.queryView('testdb', 'test', 'by_city_and_age');
       
       expect(result.total_rows).toBe(4);
       
@@ -286,13 +314,12 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(firstRow.key).toHaveLength(2);
     });
 
-    test('should throw error for non-existent design document', () => {
-      expect(() => {
-        db.queryView('_design/nonexistent', 'by_name');
-      }).toThrow('Design document not found');
+    test('should throw error for non-existent design document', async () => {
+      await expect(client.queryView('testdb', 'nonexistent', 'by_name'))
+        .rejects.toThrow('Design document not found');
     });
 
-    test('should throw error for non-existent view', () => {
+    test('should throw error for non-existent view', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -303,19 +330,22 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
       
-      expect(() => {
-        db.queryView('_design/test', 'nonexistent');
-      }).toThrow('View not found');
+      await expect(client.queryView('testdb', 'test', 'nonexistent'))
+        .rejects.toThrow('View not found');
     });
 
-    test('should apply sorting before filtering for correct range queries', () => {
+    test('should apply sorting before filtering for correct range queries', async () => {
+      // Clear existing data and create fresh documents with specific order
+      await client.deleteDatabase('testdb');
+      await client.createDatabase('testdb');
+      
       // Create documents with names that will test sorting order
-      db.createDocument({ name: 'Charlie', age: 35 }, 'charlie');
-      db.createDocument({ name: 'Alice', age: 30 }, 'alice');
-      db.createDocument({ name: 'Bob', age: 25 }, 'bob');
-      db.createDocument({ name: 'Diana', age: 28 }, 'diana');
+      await client.createDocument('testdb', { _id: 'charlie', name: 'Charlie', age: 35 });
+      await client.createDocument('testdb', { _id: 'alice', name: 'Alice', age: 30 });
+      await client.createDocument('testdb', { _id: 'bob', name: 'Bob', age: 25 });
+      await client.createDocument('testdb', { _id: 'diana', name: 'Diana', age: 28 });
 
       const designDoc: DesignDocument = {
         _id: '_design/test',
@@ -327,10 +357,10 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
 
       // Test range query - should get Bob and Charlie (sorted order)
-      const result = db.queryView('_design/test', 'by_name', {
+      const result = await client.queryView('testdb', 'test', 'by_name', {
         startkey: 'Bob',
         endkey: 'Charlie'
       });
@@ -341,13 +371,15 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(result.rows[1].key).toBe('Charlie');
     });
 
-    test('should support group reduction', () => {
+    test('should support group reduction', async () => {
       // Clear existing data and create fresh documents with city data
-      db.clear();
-      db.createDocument({ name: 'Alice', city: 'New York', age: 30 }, 'alice');
-      db.createDocument({ name: 'Bob', city: 'Boston', age: 25 }, 'bob');
-      db.createDocument({ name: 'Charlie', city: 'New York', age: 35 }, 'charlie');
-      db.createDocument({ name: 'Diana', city: 'Boston', age: 28 }, 'diana');
+      // Clear database by creating a fresh one
+      await client.deleteDatabase('testdb');
+      await client.createDatabase('testdb');
+      await client.createDocument('testdb', { _id: 'alice', name: 'Alice', city: 'New York', age: 30 });
+      await client.createDocument('testdb', { _id: 'bob', name: 'Bob', city: 'Boston', age: 25 });
+      await client.createDocument('testdb', { _id: 'charlie', name: 'Charlie', city: 'New York', age: 35 });
+      await client.createDocument('testdb', { _id: 'diana', name: 'Diana', city: 'Boston', age: 28 });
 
       const designDoc: DesignDocument = {
         _id: '_design/test',
@@ -360,10 +392,10 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
 
       // Test group reduction
-      const result = db.queryView('_design/test', 'count_by_city', {
+      const result = await client.queryView('testdb', 'test', 'count_by_city', {
         group: true
       });
 
@@ -380,13 +412,15 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(cityCounts['Boston']).toBe(2);
     });
 
-    test('should support group_level reduction', () => {
+    test('should support group_level reduction', async () => {
       // Clear existing data and create fresh documents with hierarchical data
-      db.clear();
-      db.createDocument({ name: 'Alice', city: 'New York', state: 'NY', age: 30 }, 'alice');
-      db.createDocument({ name: 'Bob', city: 'Boston', state: 'MA', age: 25 }, 'bob');
-      db.createDocument({ name: 'Charlie', city: 'New York', state: 'NY', age: 35 }, 'charlie');
-      db.createDocument({ name: 'Diana', city: 'Boston', state: 'MA', age: 28 }, 'diana');
+      // Clear database by creating a fresh one
+      await client.deleteDatabase('testdb');
+      await client.createDatabase('testdb');
+      await client.createDocument('testdb', { _id: 'alice', name: 'Alice', city: 'New York', state: 'NY', age: 30 });
+      await client.createDocument('testdb', { _id: 'bob', name: 'Bob', city: 'Boston', state: 'MA', age: 25 });
+      await client.createDocument('testdb', { _id: 'charlie', name: 'Charlie', city: 'New York', state: 'NY', age: 35 });
+      await client.createDocument('testdb', { _id: 'diana', name: 'Diana', city: 'Boston', state: 'MA', age: 28 });
 
       const designDoc: DesignDocument = {
         _id: '_design/test',
@@ -399,10 +433,10 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
 
       // Test group_level 1 (group by state only)
-      const result = db.queryView('_design/test', 'count_by_location', {
+      const result = await client.queryView('testdb', 'test', 'count_by_location', {
         group_level: 1
       });
 
@@ -419,13 +453,15 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(stateCounts['MA']).toBe(2);
     });
 
-    test('should support document ID range filtering', () => {
+    test('should support document ID range filtering', async () => {
       // Clear existing data and create fresh documents with specific IDs
-      db.clear();
-      db.createDocument({ name: 'Alice', age: 30 }, 'alice');
-      db.createDocument({ name: 'Bob', age: 25 }, 'bob');
-      db.createDocument({ name: 'Charlie', age: 35 }, 'charlie');
-      db.createDocument({ name: 'Diana', age: 28 }, 'diana');
+      // Clear database by creating a fresh one
+      await client.deleteDatabase('testdb');
+      await client.createDatabase('testdb');
+      await client.createDocument('testdb', { _id: 'alice', name: 'Alice', age: 30 });
+      await client.createDocument('testdb', { _id: 'bob', name: 'Bob', age: 25 });
+      await client.createDocument('testdb', { _id: 'charlie', name: 'Charlie', age: 35 });
+      await client.createDocument('testdb', { _id: 'diana', name: 'Diana', age: 28 });
 
       const designDoc: DesignDocument = {
         _id: '_design/test',
@@ -437,10 +473,10 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
 
       // Test document ID range filtering
-      const result = db.queryView('_design/test', 'by_name', {
+      const result = await client.queryView('testdb', 'test', 'by_name', {
         startkey_docid: 'bob',
         endkey_docid: 'charlie'
       });
@@ -450,7 +486,7 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
       expect(result.rows[1].id).toBe('charlie');
     });
 
-    test('should include update_seq when requested', () => {
+    test('should include update_seq when requested', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -461,21 +497,21 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
 
       // Test without update_seq
-      const result1 = db.queryView('_design/test', 'by_name');
+      const result1 = await client.queryView('testdb', 'test', 'by_name');
       expect(result1.update_seq).toBeUndefined();
 
       // Test with update_seq
-      const result2 = db.queryView('_design/test', 'by_name', {
+      const result2 = await client.queryView('testdb', 'test', 'by_name', {
         update_seq: true
       });
       expect(result2.update_seq).toBeDefined();
       expect(typeof result2.update_seq).toBe('number');
     });
 
-    test('should handle stale parameter', () => {
+    test('should handle stale parameter', async () => {
       const designDoc: DesignDocument = {
         _id: '_design/test',
         language: 'javascript',
@@ -486,16 +522,16 @@ describe('InMemoryDatabase - Design Documents and Views', () => {
         }
       };
 
-      db.createDesignDocument(designDoc);
+      await client.createDocument('testdb', designDoc);
 
       // Test stale=ok
-      const result1 = db.queryView('_design/test', 'by_name', {
+      const result1 = await client.queryView('testdb', 'test', 'by_name', {
         stale: 'ok'
       });
       expect(result1.total_rows).toBe(4);
 
       // Test stale=update_after
-      const result2 = db.queryView('_design/test', 'by_name', {
+      const result2 = await client.queryView('testdb', 'test', 'by_name', {
         stale: 'update_after'
       });
       expect(result2.total_rows).toBe(4);
