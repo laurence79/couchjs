@@ -135,7 +135,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/_node/*` | Node-specific operations | 🚫 |
 | `/_uuids` | Generate UUIDs | ❌ |
 | `/_up` | Health check | ✅ |
-| `/_utils` | Fauxton web UI | 🚫 |
+| `/_utils` | Fauxton web UI (see [Using Fauxton](#using-fauxton-web-ui)) | 🚫 |
 | `/_session` | Authentication (GET/POST/DELETE) | ✅ |
 | **Databases** ([docs](https://docs.couchdb.org/en/stable/api/database/index.html)) |
 | `/{db}` | Database CRUD (GET/PUT/DELETE/POST) | ✅ |
@@ -211,6 +211,9 @@ npm start
 
 # Run tests
 npm test
+
+# Launch Fauxton UI (auto-opens browser)
+npm run fauxton
 ```
 
 ### Development vs Production
@@ -235,6 +238,53 @@ The CLI provides:
 - Graceful shutdown on SIGINT/SIGTERM
 - Configurable port via `PORT` environment variable (default: 5984)
 - Proper error handling and logging
+
+## Using Fauxton Web UI
+
+While CouchJS doesn't bundle the Fauxton web UI (to keep the package lightweight), you can easily use the standalone Fauxton interface to manage your database visually.
+
+### Quick Start with Fauxton
+
+1. **Start your CouchJS server:**
+   ```bash
+   npx couchjs
+   # or
+   npm start
+   ```
+
+2. **In a separate terminal, run Fauxton:**
+   ```bash
+   npx fauxton
+   # or use the npm script (auto-opens browser)
+   npm run fauxton
+   ```
+
+3. **Access Fauxton in your browser:**
+   - Open http://localhost:8000
+   - Fauxton will automatically connect to http://localhost:5984
+
+### Custom Configuration
+
+If your server runs on a different port:
+
+```bash
+# Start your server on a custom port
+PORT=3000 npx couchjs
+
+# Point Fauxton to it
+npx fauxton --couchdb http://localhost:3000
+```
+
+### What You Can Do with Fauxton
+
+- Browse and manage databases
+- Create, read, update, and delete documents
+- Query views and design documents
+- Monitor replication tasks
+- Manage database security settings
+- Execute Mango queries (if implemented)
+
+**Note:** Some advanced Fauxton features may require CouchDB APIs not yet implemented in CouchJS. See the [API Implementation Status](#couchdb-api-implementation-status) section for details.
 
 ## Type Definitions
 

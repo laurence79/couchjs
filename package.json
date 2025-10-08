@@ -39,7 +39,8 @@
     "build": "tshy",
     "dev": "tsx watch src/cli.ts",
     "test": "jest",
-    "start": "tsx src/cli.ts"
+    "start": "tsx src/cli.ts",
+    "fauxton": "npx --yes fauxton & sleep 2 && open http://localhost:8000"
   },
   "keywords": [
     "couchdb",
