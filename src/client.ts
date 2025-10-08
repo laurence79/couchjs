@@ -50,6 +50,10 @@ export class CouchDBClient {
     return this.request('GET', '/_all_dbs');
   }
 
+  async listDatabases(): Promise<string[]> {
+    return this.getAllDatabases();
+  }
+
   async createDatabase(name: string): Promise<CouchResponse> {
     return this.request('PUT', `/${name}`);
   }
@@ -62,7 +66,10 @@ export class CouchDBClient {
     return this.request('DELETE', `/${name}`);
   }
 
-  async createDocument(dbName: string, doc: CouchDocument): Promise<CouchResponse> {
+  async createDocument(dbName: string, doc: CouchDocument, docId?: string): Promise<CouchResponse> {
+    if (docId) {
+      return this.createOrUpdateDocument(dbName, docId, doc);
+    }
     return this.request('POST', `/${dbName}`, doc);
   }
 
@@ -322,6 +329,27 @@ export class CouchDBClient {
    */
   async revsDiff(dbName: string, revsByDoc: Record<string, string[]>): Promise<Record<string, { missing: string[] }>> {
     return this.request('POST', `/${dbName}/_revs_diff`, revsByDoc);
+  }
+
+  /**
+   * Get the security object for a database
+   */
+  async getSecurity(dbName: string): Promise<any> {
+    return this.request('GET', `/${dbName}/_security`);
+  }
+
+  /**
+   * Set the security object for a database
+   */
+  async setSecurity(dbName: string, security: any): Promise<any> {
+    return this.request('PUT', `/${dbName}/_security`, security);
+  }
+
+  /**
+   * Get session information
+   */
+  async getSession(): Promise<any> {
+    return this.request('GET', '/_session');
   }
 
 }

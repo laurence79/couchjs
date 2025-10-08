@@ -1,4 +1,4 @@
-export { CouchDBServer } from './server.js';
+export { CouchDBServer, ServerConfig } from './server.js';
 export { Database } from './database.js';
 export { DocumentStore } from './document-store.js';
 export { CouchDBClient } from './client.js';
@@ -10,3 +10,4 @@ export { ReplicationEngine } from './replication-engine.js';
 export { ReplicationTarget, LocalReplicationTarget, RemoteReplicationTarget, ReplicationTargetFactory } from './replication-target.js';
 export { ReplicationCoordinator } from './replication-coordinator.js';
 export * from './types.js';
+export * from './security.js';

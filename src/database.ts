@@ -2,6 +2,7 @@ import { CouchDocument, CouchResponse, CouchBulkResponse, CouchViewResponse, Cou
 import { DocumentStore } from './document-store.js';
 import { ViewEngine } from './view-engine.js';
 import { ChangesFeed } from './changes-feed.js';
+import { SecurityObject, DEFAULT_SECURITY_OBJECT } from './security.js';
 
 /**
  * Database class acts as a facade to manage the lifecycle of DocumentStore and ViewEngine.
@@ -12,11 +13,13 @@ export class Database {
   private name: string;
   private documentStore: DocumentStore;
   private viewEngine: ViewEngine;
+  private securityObject: SecurityObject;
 
   constructor(name: string) {
     this.name = name;
     this.documentStore = new DocumentStore();
     this.viewEngine = new ViewEngine(this.documentStore);
+    this.securityObject = JSON.parse(JSON.stringify(DEFAULT_SECURITY_OBJECT));
   }
 
   /**
@@ -342,6 +345,22 @@ export class Database {
    */
   public getAllConflictingDocs(docId: string): CouchDocument[] {
     return this.documentStore.getConflictResolver().getAllConflictingDocs(docId);
+  }
+
+  // ========== Security ==========
+
+  /**
+   * Get the security object for this database
+   */
+  public getSecurity(): SecurityObject {
+    return JSON.parse(JSON.stringify(this.securityObject));
+  }
+
+  /**
+   * Set the security object for this database
+   */
+  public setSecurity(security: SecurityObject): void {
+    this.securityObject = JSON.parse(JSON.stringify(security));
   }
 
   // ========== Lifecycle Management ==========

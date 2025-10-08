@@ -1,10 +1,12 @@
 import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
+import { AuthMiddleware } from '../auth-middleware.js';
 
 export class LocalDocumentController {
   constructor(
     private databaseManager: DatabaseManager,
-    private startTime?: Date
+    private startTime?: Date,
+    private authMiddleware?: AuthMiddleware
   ) {}
 
   apply(app: Application): void {

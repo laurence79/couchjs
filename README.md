@@ -66,8 +66,25 @@ console.log(result.message); // "Server reset successfully"
 Main server class that implements the CouchDB HTTP API.
 
 ```typescript
-// Create and start server in one call
-const server = await CouchDBServer.start(port: number = 5984);
+// Create and start server with port number
+const server = await CouchDBServer.start(5984);
+
+// Or with configuration object
+const server = await CouchDBServer.start({
+  port: 5984,
+  auth: {
+    admin_party: false,  // Default: true (all users are admins, for testing)
+    require_valid_user: false,  // Default: false
+    admins: {
+      'admin': 'password'  // Server admin credentials
+    },
+    authentication_handlers: ['cookie', 'basic', 'default'],
+    cookie: {
+      secret: 'your-secret',
+      timeout: 600  // Session timeout in seconds (default: 600)
+    }
+  }
+});
 
 // Resource management - use Symbol.asyncDispose for cleanup
 await server[Symbol.asyncDispose]();
@@ -78,6 +95,24 @@ server.clearAllDatabases();
 server.getDatabaseNames();
 server.getPort();
 ```
+
+### Authentication & Security
+
+The server supports multiple authentication methods compatible with CouchDB:
+
+- **Admin Party Mode** (default): All users have admin privileges - ideal for testing
+- **Cookie Authentication**: Session-based authentication via `/_session` endpoint
+- **Basic Authentication**: HTTP Basic Auth with username/password
+- **Proxy Authentication**: Trust headers from reverse proxy
+
+**Security Features:**
+- Per-database security objects (`/_security` endpoint)
+- `_users` database for user management
+- Role-based access control (admins and members)
+- Server admin configuration
+- Session management with configurable timeout
+
+See [CouchDB Security Documentation](https://docs.couchdb.org/en/stable/intro/security.html) for details.
 
 
 ## CouchDB API Implementation Status
@@ -101,7 +136,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/_uuids` | Generate UUIDs | ❌ |
 | `/_up` | Health check | ✅ |
 | `/_utils` | Fauxton web UI | 🚫 |
-| `/_session` | Authentication | 🚫 |
+| `/_session` | Authentication (GET/POST/DELETE) | ✅ |
 | **Databases** ([docs](https://docs.couchdb.org/en/stable/api/database/index.html)) |
 | `/{db}` | Database CRUD (GET/PUT/DELETE/POST) | ✅ |
 | `/{db}/_all_docs` | All documents | ✅ |
@@ -116,7 +151,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/{db}/_compact` | Compact database | ❌ |
 | `/{db}/_ensure_full_commit` | Ensure commit | ✅ |
 | `/{db}/_view_cleanup` | Cleanup views | ❌ |
-| `/{db}/_security` | Security settings | 🚫 |
+| `/{db}/_security` | Security settings (GET/PUT) | ✅ |
 | `/{db}/_purge` | Purge documents | ❌ |
 | `/{db}/_missing_revs` | Find missing revisions | ❌ |
 | `/{db}/_revs_diff` | Revision differences (replication protocol) | ✅ |
@@ -150,11 +185,11 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 - 🚫 **Out of Scope** - Not planned (clustering, search, enterprise features, etc.)
 
 ### 📊 **Implementation Summary**
-- **Implemented**: 28 endpoints (includes 1 non-CouchDB utility)
+- **Implemented**: 30 endpoints (includes 1 non-CouchDB utility)
 - **Partial**: 1 endpoint (`/_active_tasks` - replication tasks only)
 - **Future Candidates**: 12 endpoints (Mango queries, other revision APIs, compaction, utilities)
-- **Out of Scope**: 15+ endpoints (Clustering, security, search, admin, partitions, rewrite/show/list functions)
-- **Core Functionality**: ✅ Document CRUD, Database management, Views & map/reduce, Changes feed (all types), **Optimized replication with `_revs_diff`**, Attachments, Local documents, Conflict resolution
+- **Out of Scope**: 13+ endpoints (Clustering, search, admin, partitions, rewrite/show/list functions)
+- **Core Functionality**: ✅ Document CRUD, Database management, Views & map/reduce, Changes feed (all types), **Optimized replication with `_revs_diff`**, Attachments, Local documents, Conflict resolution, **Authentication & Security**
 - **Focus**: Testing and development scenarios with comprehensive CouchDB protocol coverage
 
 

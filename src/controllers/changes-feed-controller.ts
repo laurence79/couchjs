@@ -2,12 +2,14 @@ import { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 import { Database } from '../database.js';
 import { ChangesOptions } from '../types.js';
+import { AuthMiddleware } from '../auth-middleware.js';
 
 export class ChangesFeedController {
   private activeConnections: Set<{ req: Request; res: Response; timers: NodeJS.Timeout[] }> = new Set();
 
   constructor(
-    private databaseManager: DatabaseManager
+    private databaseManager: DatabaseManager,
+    private authMiddleware?: AuthMiddleware
   ) {}
 
   apply(app: Application): void {

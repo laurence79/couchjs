@@ -1,10 +1,12 @@
 import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 import { DesignDocument, ViewOptions } from '../types.js';
+import { AuthMiddleware } from '../auth-middleware.js';
 
 export class DesignDocumentController {
   constructor(
-    private databaseManager: DatabaseManager
+    private databaseManager: DatabaseManager,
+    private authMiddleware?: AuthMiddleware
   ) {}
 
   apply(app: Application): void {

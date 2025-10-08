@@ -2,10 +2,12 @@ import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
 import { Database } from '../database.js';
 import { CouchDocument, DesignDocument, CouchResponse } from '../types.js';
+import { AuthMiddleware } from '../auth-middleware.js';
 
 export class DocumentController {
   constructor(
-    private databaseManager: DatabaseManager
+    private databaseManager: DatabaseManager,
+    private authMiddleware?: AuthMiddleware
   ) {}
 
   /**
@@ -23,6 +25,23 @@ export class DocumentController {
     }
     
     return database;
+  }
+
+  /**
+   * Check database access and return false if denied (also sends error response)
+   */
+  private checkDatabaseAccess(dbName: string, req: express.Request, res: Response, requireWrite: boolean): boolean {
+    if (this.authMiddleware && req.userCtx) {
+      const hasAccess = this.authMiddleware.checkDatabaseAccess(dbName, req.userCtx, requireWrite);
+      if (!hasAccess) {
+        res.status(403).json({
+          error: 'forbidden',
+          reason: 'You are not authorized to access this database.'
+        });
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -127,6 +146,9 @@ export class DocumentController {
       return;
     }
 
+    // Check read access
+    if (!this.checkDatabaseAccess(dbName, req, res, false)) return;
+
     const doc = database.getDocument(docId, includeConflicts);
     if (!doc) {
       res.status(404).json({
@@ -174,6 +196,9 @@ export class DocumentController {
     
     if (!database) return;
 
+    // Check write access
+    if (!this.checkDatabaseAccess(dbName, req, res, true)) return;
+
     const doc: CouchDocument = req.body;
     const rev = req.query.rev as string;
 
@@ -204,6 +229,9 @@ export class DocumentController {
       });
       return;
     }
+
+    // Check write access
+    if (!this.checkDatabaseAccess(dbName, req, res, true)) return;
 
     const rev = req.query.rev as string;
     const result = database.deleteDocument(docId, rev);
@@ -277,6 +305,9 @@ export class DocumentController {
     const database = this.getDatabaseOr404(dbName, res);
     
     if (!database) return;
+
+    // Check write access
+    if (!this.checkDatabaseAccess(dbName, req, res, true)) return;
 
     const doc: CouchDocument = req.body;
     const result = database.createDocument(doc);

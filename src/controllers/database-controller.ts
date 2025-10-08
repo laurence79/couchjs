@@ -1,10 +1,12 @@
 import express, { Request, Response, Application } from 'express';
 import { DatabaseManager } from '../database-manager.js';
+import { AuthMiddleware } from '../auth-middleware.js';
 
 export class DatabaseController {
   constructor(
     private databaseManager: DatabaseManager,
-    private startTime?: Date
+    private startTime?: Date,
+    private authMiddleware?: AuthMiddleware
   ) {}
 
   apply(app: Application): void {
@@ -53,6 +55,18 @@ export class DatabaseController {
       return;
     }
 
+    // Check read access
+    if (this.authMiddleware && req.userCtx) {
+      const hasAccess = this.authMiddleware.checkDatabaseAccess(dbName, req.userCtx, false);
+      if (!hasAccess) {
+        res.status(403).json({
+          error: 'forbidden',
+          reason: 'You are not authorized to access this database.'
+        });
+        return;
+      }
+    }
+
     res.json(database.getInfo());
   }
 
@@ -82,6 +96,18 @@ export class DatabaseController {
         reason: 'Database not found'
       });
       return;
+    }
+
+    // Check read access (revs_diff is used by replication, needs read access)
+    if (this.authMiddleware && req.userCtx) {
+      const hasAccess = this.authMiddleware.checkDatabaseAccess(dbName, req.userCtx, false);
+      if (!hasAccess) {
+        res.status(403).json({
+          error: 'forbidden',
+          reason: 'You are not authorized to access this database.'
+        });
+        return;
+      }
     }
 
     const result = database.revsDiff(revsByDoc);
