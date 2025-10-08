@@ -145,9 +145,9 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/{db}/_local_docs` | All local documents | ✅ |
 | `/{db}/_bulk_get` | Bulk get documents | ✅ |
 | `/{db}/_bulk_docs` | Bulk operations | ✅ |
-| `/{db}/_find` | Mango queries | ❌ |
-| `/{db}/_index` | Manage Mango indexes | ❌ |
-| `/{db}/_explain` | Explain Mango query plan | ❌ |
+| `/{db}/_find` | Mango queries | 🚫 |
+| `/{db}/_index` | Manage Mango indexes | 🚫 |
+| `/{db}/_explain` | Explain Mango query plan | 🚫 |
 | `/{db}/_changes` | Changes feed (all feed types) | ✅ |
 | `/{db}/_compact` | Compact database | ❌ |
 | `/{db}/_ensure_full_commit` | Ensure commit | ✅ |
