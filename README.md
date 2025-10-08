@@ -149,9 +149,9 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/{db}/_index` | Manage Mango indexes | 🚫 |
 | `/{db}/_explain` | Explain Mango query plan | 🚫 |
 | `/{db}/_changes` | Changes feed (all feed types) | ✅ |
-| `/{db}/_compact` | Compact database | ❌ |
+| `/{db}/_compact` | Compact database | 🚫 |
 | `/{db}/_ensure_full_commit` | Ensure commit | ✅ |
-| `/{db}/_view_cleanup` | Cleanup views | ❌ |
+| `/{db}/_view_cleanup` | Cleanup views | 🚫 |
 | `/{db}/_security` | Security settings (GET/PUT) | ✅ |
 | `/{db}/_purge` | Purge documents | ❌ |
 | `/{db}/_missing_revs` | Find missing revisions | ❌ |
