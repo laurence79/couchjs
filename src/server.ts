@@ -146,7 +146,9 @@ export class CouchDBServer {
       // Endpoints that don't need authentication at all
       const publicEndpoints = [
         '/_up',
-        '/_uuids'
+        '/_uuids',
+        '/_membership',
+        '/_cluster_setup'
       ];
       
       if (publicEndpoints.some(endpoint => req.path === endpoint)) {

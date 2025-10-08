@@ -126,9 +126,9 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/_active_tasks` | Active tasks (replication only) | ✅ Partial |
 | `/_all_dbs` | List databases | ✅ |
 | `/_dbs_info` | Database info batch | ❌ |
-| `/_cluster_setup` | Cluster setup | 🚫 |
+| `/_cluster_setup` | Cluster setup (single-node mode only) | ✅ |
 | `/_db_updates` | Database change events | ❌ |
-| `/_membership` | Cluster membership | 🚫 |
+| `/_membership` | Cluster membership (single-node mode only) | ✅ |
 | `/_replicate` | Trigger replication | ✅ |
 | `/_scheduler/jobs` | Replication jobs | ✅ |
 | `/_scheduler/docs` | Replication documents | ✅ |

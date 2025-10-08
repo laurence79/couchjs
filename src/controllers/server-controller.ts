@@ -19,6 +19,10 @@ export class ServerController {
     // UUID generation endpoint
     app.get('/_uuids', this.getUuids.bind(this));
     
+    // Cluster endpoints (single-node stubs for Fauxton compatibility)
+    app.get('/_membership', this.getMembership.bind(this));
+    app.get('/_cluster_setup', this.getClusterSetup.bind(this));
+    
     // Non-CouchDB utility endpoints (must come before parameterized routes) - use JSON parser
     app.post('/_reset', express.json(), this.resetServer.bind(this));
   }
@@ -56,6 +60,22 @@ export class ServerController {
 
     const uuids = Array.from({ length: count }, () => uuidv4());
     res.json({ uuids });
+  }
+
+  getMembership(req: Request, res: Response): void {
+    // Return single-node cluster membership
+    // In a single-node setup, we have one node that is both in all_nodes and cluster_nodes
+    res.json({
+      all_nodes: ['nonode@nohost'],
+      cluster_nodes: ['nonode@nohost']
+    });
+  }
+
+  getClusterSetup(req: Request, res: Response): void {
+    // Return that this is a configured single-node instance
+    res.json({
+      state: 'single_node_enabled'
+    });
   }
 
   resetServer(req: Request, res: Response): void {
