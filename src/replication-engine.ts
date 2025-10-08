@@ -106,16 +106,32 @@ export class ReplicationEngine {
     if (task.continuous) {
       // For continuous replication, start the process but don't wait
       this.performReplication(task, sessionId);
+      
+      return {
+        ok: true,
+        session_id: sessionId,
+        source_last_seq: task.since,
+      };
     } else {
       // For one-time replication, wait for completion
       await this.performReplication(task, sessionId);
+      
+      // Include statistics in the response for one-time replications
+      return {
+        ok: true,
+        session_id: sessionId,
+        source_last_seq: task.since,
+        history: [{
+          session_id: sessionId,
+          start_time: task.startTime.toISOString(),
+          end_time: new Date().toISOString(),
+          docs_read: task.docs_read || 0,
+          docs_written: task.docs_written || 0,
+          doc_write_failures: task.doc_write_failures || 0,
+          status: task.status
+        }]
+      };
     }
-
-    return {
-      ok: true,
-      session_id: sessionId,
-      source_last_seq: task.since,
-    };
   }
 
   /**

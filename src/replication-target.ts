@@ -21,6 +21,7 @@ export abstract class ReplicationTarget {
   abstract deleteDocument(docId: string, rev: string, abortController?: AbortController): Promise<boolean>;
   abstract createDatabase(abortController?: AbortController): Promise<boolean>;
   abstract ensureFullCommit(abortController?: AbortController): Promise<boolean>;
+  abstract revsDiff(revsByDoc: Record<string, string[]>, abortController?: AbortController): Promise<Record<string, { missing: string[] }>>;
 
   getInfo(): ReplicationTargetInfo {
     return this.info;
@@ -87,6 +88,13 @@ export class LocalReplicationTarget extends ReplicationTarget {
     }
     // For local databases, all changes are already "committed" in memory
     return true;
+  }
+
+  async revsDiff(revsByDoc: Record<string, string[]>, abortController?: AbortController): Promise<Record<string, { missing: string[] }>> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    return this.database.revsDiff(revsByDoc);
   }
 }
 
@@ -197,6 +205,26 @@ export class RemoteReplicationTarget extends ReplicationTarget {
     });
     
     return response.ok;
+  }
+
+  async revsDiff(revsByDoc: Record<string, string[]>, abortController?: AbortController): Promise<Record<string, { missing: string[] }>> {
+    if (abortController?.signal.aborted) {
+      throw new Error('Operation aborted');
+    }
+    
+    const url = `${this.info.url}/_revs_diff`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(revsByDoc),
+      signal: abortController?.signal
+    });
+    
+    if (!response.ok) {
+      throw new Error(`Failed to check revs_diff: ${response.statusText}`);
+    }
+    
+    return await response.json();
   }
 }
 

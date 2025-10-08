@@ -315,4 +315,13 @@ export class CouchDBClient {
     return this.request('DELETE', `/${dbName}/_local/${docId}?rev=${rev}`);
   }
 
+  /**
+   * Check which document revisions are missing (replication protocol)
+   * Request: { "docId": ["rev1", "rev2"], ... }
+   * Response: { "docId": { "missing": ["rev2"] }, ... }
+   */
+  async revsDiff(dbName: string, revsByDoc: Record<string, string[]>): Promise<Record<string, { missing: string[] }>> {
+    return this.request('POST', `/${dbName}/_revs_diff`, revsByDoc);
+  }
+
 }

@@ -159,39 +159,58 @@ export class ReplicationCoordinator {
         }, controller);
       });
 
-        // Process each change
-        for (const change of changes.results) {
-          docsRead++;
-          
-          try {
-            if (change.deleted) {
-              // Handle document deletion with individual abort controller
-              const success: boolean = await this.abortControllerManager.track(`delete_${change.id}`, async (controller) => {
-                return await target.deleteDocument(change.id, change.changes[0].rev, controller);
-              });
-              
-              if (success) {
-                docsWritten++;
-              } else {
-                docWriteFailures++;
-              }
-            } else if (change.doc) {
-              // Handle document creation/update with individual abort controller
-              const success: boolean = await this.abortControllerManager.track(`put_${change.id}`, async (controller) => {
-                return await target.putDocument(change.id, change.doc!, controller);
-              });
-              
-              if (success) {
-                docsWritten++;
-              } else {
-                docWriteFailures++;
-              }
-            }
-          } catch (error) {
-            docWriteFailures++;
-            console.error(`Failed to replicate document ${change.id}:`, error);
-          }
+      // Build revision map for _revs_diff check
+      const revsByDoc: Record<string, string[]> = {};
+      for (const change of changes.results) {
+        revsByDoc[change.id] = change.changes.map(c => c.rev);
+      }
+      
+      // Check which revisions the target is missing
+      const missingRevs = await this.abortControllerManager.track(`revsDiff_${sessionId}`, async (controller) => {
+        return await target.revsDiff(revsByDoc, controller);
+      });
+      
+      missingChecked = Object.keys(revsByDoc).length;
+      missingFound = Object.keys(missingRevs).length;
+
+      // Process only the documents with missing revisions
+      for (const change of changes.results) {
+        // Skip if target already has this revision
+        if (!missingRevs[change.id]) {
+          continue;
         }
+        
+        docsRead++;
+        
+        try {
+          if (change.deleted) {
+            // Handle document deletion with individual abort controller
+            const success: boolean = await this.abortControllerManager.track(`delete_${change.id}`, async (controller) => {
+              return await target.deleteDocument(change.id, change.changes[0].rev, controller);
+            });
+            
+            if (success) {
+              docsWritten++;
+            } else {
+              docWriteFailures++;
+            }
+          } else if (change.doc) {
+            // Handle document creation/update with individual abort controller
+            const success: boolean = await this.abortControllerManager.track(`put_${change.id}`, async (controller) => {
+              return await target.putDocument(change.id, change.doc!, controller);
+            });
+            
+            if (success) {
+              docsWritten++;
+            } else {
+              docWriteFailures++;
+            }
+          }
+        } catch (error) {
+          docWriteFailures++;
+          console.error(`Failed to replicate document ${change.id}:`, error);
+        }
+      }
 
       const stats: ReplicationStats = {
         docsRead,

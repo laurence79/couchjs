@@ -256,6 +256,44 @@ export class Database {
   // ========== Replication Support ==========
 
   /**
+   * Check which revisions are missing (used by replication protocol)
+   * Request format: { "docId": ["rev1", "rev2"], ... }
+   * Response format: { "docId": { "missing": ["rev2"] }, ... }
+   */
+  public revsDiff(revsByDoc: Record<string, string[]>): Record<string, { missing: string[] }> {
+    const result: Record<string, { missing: string[] }> = {};
+    
+    for (const [docId, revs] of Object.entries(revsByDoc)) {
+      const doc = this.documentStore.getDocumentIncludingDeleted(docId);
+      const missing: string[] = [];
+      
+      if (!doc) {
+        // Document doesn't exist, all revisions are missing
+        missing.push(...revs);
+      } else {
+        // Check each revision
+        for (const rev of revs) {
+          // A revision is missing if it's not the current revision
+          // and not in the conflicts list
+          if (doc._rev !== rev) {
+            const conflicts = doc._conflicts || [];
+            if (!conflicts.includes(rev)) {
+              missing.push(rev);
+            }
+          }
+        }
+      }
+      
+      // Only include in result if there are missing revisions
+      if (missing.length > 0) {
+        result[docId] = { missing };
+      }
+    }
+    
+    return result;
+  }
+
+  /**
    * Replicate a document (used by replication system)
    */
   public replicateDocument(doc: CouchDocument, options: { new_edits?: boolean } = {}): CouchResponse {

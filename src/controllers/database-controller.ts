@@ -14,6 +14,9 @@ export class DatabaseController {
     app.get('/:db', this.getDatabaseInfo.bind(this));
     app.delete('/:db', this.deleteDatabase.bind(this));
     
+    // Replication support endpoints
+    app.post('/:db/_revs_diff', express.json(), this.revsDiff.bind(this));
+    
     // Database maintenance endpoints
     app.post('/:db/_ensure_full_commit', express.json(), this.ensureFullCommit.bind(this));
   }
@@ -66,6 +69,23 @@ export class DatabaseController {
 
     this.databaseManager.deleteDatabase(dbName);
     res.json({ ok: true });
+  }
+
+  revsDiff(req: Request, res: Response): void {
+    const dbName = req.params.db;
+    const revsByDoc: Record<string, string[]> = req.body;
+    
+    const database = this.databaseManager.getDatabase(dbName);
+    if (!database) {
+      res.status(404).json({
+        error: 'not_found',
+        reason: 'Database not found'
+      });
+      return;
+    }
+
+    const result = database.revsDiff(revsByDoc);
+    res.json(result);
   }
 
   ensureFullCommit(req: Request, res: Response): void {
