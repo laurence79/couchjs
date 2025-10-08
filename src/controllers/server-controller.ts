@@ -22,12 +22,12 @@ export class ServerController {
   getServerInfo(req: Request, res: Response): void {
     const info: CouchServerInfo = {
       couchdb: 'Welcome',
-      version: '3.2.2',
+      version: '3.2.2-couchjs',
       git_sha: 'c298091a4',
       uuid: this.serverUuid,
-      features: ['access-ready', 'partitioned', 'pluggable-storage-engines', 'reshard', 'scheduler'],
+      features: ['scheduler'],
       vendor: {
-        name: 'The Apache Software Foundation'
+        name: 'CouchJS'
       }
     };
     res.json(info);
