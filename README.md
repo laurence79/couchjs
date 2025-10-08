@@ -133,7 +133,7 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 | `/_scheduler/jobs` | Replication jobs | ✅ |
 | `/_scheduler/docs` | Replication documents | ✅ |
 | `/_node/*` | Node-specific operations | 🚫 |
-| `/_uuids` | Generate UUIDs | ❌ |
+| `/_uuids` | Generate UUIDs | ✅ |
 | `/_up` | Health check | ✅ |
 | `/_utils` | Fauxton web UI (see [Using Fauxton](#using-fauxton-web-ui)) | 🚫 |
 | `/_session` | Authentication (GET/POST/DELETE) | ✅ |
@@ -185,9 +185,9 @@ Based on the [official CouchDB API Reference](https://docs.couchdb.org/en/stable
 - 🚫 **Out of Scope** - Not planned (clustering, search, enterprise features, etc.)
 
 ### 📊 **Implementation Summary**
-- **Implemented**: 30 endpoints (includes 1 non-CouchDB utility)
+- **Implemented**: 31 endpoints (includes 1 non-CouchDB utility)
 - **Partial**: 1 endpoint (`/_active_tasks` - replication tasks only)
-- **Future Candidates**: 12 endpoints (Mango queries, other revision APIs, compaction, utilities)
+- **Future Candidates**: 11 endpoints (Mango queries, other revision APIs, compaction, utilities)
 - **Out of Scope**: 13+ endpoints (Clustering, search, admin, partitions, rewrite/show/list functions)
 - **Core Functionality**: ✅ Document CRUD, Database management, Views & map/reduce, Changes feed (all types), **Optimized replication with `_revs_diff`**, Attachments, Local documents, Conflict resolution, **Authentication & Security**
 - **Focus**: Testing and development scenarios with comprehensive CouchDB protocol coverage

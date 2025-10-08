@@ -352,4 +352,12 @@ export class CouchDBClient {
     return this.request('GET', '/_session');
   }
 
+  /**
+   * Generate UUIDs
+   * @param count Number of UUIDs to generate (default: 1, max: 1000)
+   */
+  async getUuids(count: number = 1): Promise<{ uuids: string[] }> {
+    return this.request('GET', '/_uuids', undefined, { count: count.toString() });
+  }
+
 }

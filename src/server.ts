@@ -140,8 +140,20 @@ export class CouchDBServer {
       next();
     });
 
-    // Authentication middleware
-    this.app.use(this.authMiddleware.authenticate);
+    // Authentication middleware - skip for truly public endpoints
+    this.app.use((req: Request, res: Response, next: NextFunction) => {
+      // Endpoints that don't need authentication at all
+      const publicEndpoints = [
+        '/_up',
+        '/_uuids'
+      ];
+      
+      if (publicEndpoints.some(endpoint => req.path === endpoint)) {
+        return next();
+      }
+      
+      this.authMiddleware.authenticate(req, res, next);
+    });
   }
 
   private setupRoutes(): void {
