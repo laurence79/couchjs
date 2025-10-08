@@ -55,7 +55,7 @@ describe('View Reduce Functions - Built-in Functions', () => {
       await client.createDocument('testdb', ddoc);
 
       // Add many documents to trigger rereduce
-      const docs = [];
+      const docs: any[] = [];
       for (let i = 1; i <= 50; i++) {
         docs.push({ _id: `doc${i}`, key: 'group1', value: i });
       }
@@ -106,7 +106,7 @@ describe('View Reduce Functions - Built-in Functions', () => {
       await client.createDocument('testdb', ddoc);
 
       // Add many documents to trigger rereduce
-      const docs = [];
+      const docs: any[] = [];
       for (let i = 1; i <= 50; i++) {
         docs.push({ _id: `doc${i}`, key: 'group1', value: i });
       }
@@ -167,7 +167,7 @@ describe('View Reduce Functions - Built-in Functions', () => {
       await client.createDocument('testdb', ddoc);
 
       // Add many documents to trigger rereduce
-      const docs = [];
+      const docs: any[] = [];
       for (let i = 1; i <= 20; i++) {
         docs.push({ _id: `doc${i}`, key: 'group1', value: i });
       }
@@ -275,7 +275,7 @@ describe('View Reduce Functions - Built-in Functions', () => {
       await client.createDocument('testdb', ddoc);
 
       // Add enough documents to definitely trigger rereduce
-      const docs = [];
+      const docs: any[] = [];
       for (let i = 1; i <= 200; i++) {
         docs.push({ _id: `doc${i}`, key: 'group1', value: i });
       }
@@ -302,7 +302,7 @@ describe('View Reduce Functions - Built-in Functions', () => {
       await client.createDocument('testdb', ddoc);
 
       // Add enough documents to definitely trigger rereduce
-      const docs = [];
+      const docs: any[] = [];
       for (let i = 1; i <= 200; i++) {
         docs.push({ _id: `doc${i}`, key: 'group1', value: i });
       }
@@ -330,7 +330,7 @@ describe('View Reduce Functions - Built-in Functions', () => {
       await client.createDocument('testdb', ddoc);
 
       // Add enough documents to definitely trigger rereduce
-      const docs = [];
+      const docs: any[] = [];
       for (let i = 1; i <= 100; i++) {
         docs.push({ _id: `doc${i}`, key: 'group1', value: i });
       }
